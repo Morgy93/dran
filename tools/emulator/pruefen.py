@@ -613,9 +613,15 @@ def system():
                 if icon:
                     return icon
 
-        until("App-Symbol", in_drawer, timeout=40)
-        hold(wait_still(text="Dran", system=True))
-        wait(part="Ich warte auf")
+        def menu():
+            """Der Startbildschirm ist manchmal noch in Bewegung und verschluckt den langen Druck."""
+            if not in_drawer():
+                return None
+            hold(wait_still(text="Dran", system=True))
+            time.sleep(1)
+            return find(part="Ich warte auf")
+
+        until("Menü am App-Symbol", menu, timeout=60)
         shoot("kurzbefehle")
         tap(part="Ich warte auf")
         wait(desc="Eintragen")

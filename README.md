@@ -39,7 +39,7 @@ Abhaken: Kreis antippen oder nach rechts wischen. Nach links wischen verschiebt,
 
 ## Am Rechner
 
-Alles liegt auf dem Handy, ein Konto gibt es nicht. Wer will, verbindet in den Einstellungen eine Textdatei, zum Beispiel in kDrive, Nextcloud oder Google Drive. Dran hält sie aktuell und übernimmt, was dort jemand ändert:
+Alles liegt auf dem Handy, ein Konto gibt es nicht. Androids eigene Sicherung nimmt die Liste mit auf ein neues Gerät, in die Cloud nur Ende-zu-Ende-verschlüsselt. Wer will, verbindet in den Einstellungen eine Textdatei, zum Beispiel in kDrive, Nextcloud oder Google Drive. Dran hält sie aktuell und übernimmt, was dort jemand ändert:
 
 ```
 Dran · Stand 29.12.2026, 18:30 · Nr. 12
