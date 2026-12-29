@@ -21,6 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
@@ -59,10 +61,17 @@ class DranApp : Application() {
         scope.launch {
             settings.ready()
             tasks.ready()
-            combine(tasks.flow, settings.flow) { list, _ -> list }.collect { list ->
+            val changes = combine(tasks.flow, settings.flow) { list, _ -> list }
+            // Die Textdatei erst, wenn gerade nichts mehr dazukommt: Drei Haken hintereinander sind ein Abgleich.
+            launch {
+                changes.collectLatest { list ->
+                    delay(2_000)
+                    guarded { sync.onTasksChanged(list) }
+                }
+            }
+            changes.collect { list ->
                 guarded { reminders.refresh(list) }
                 guarded { BoardWidget.refresh(this@DranApp, list) }
-                guarded { sync.onTasksChanged(list) }
             }
         }
         // Die Suchmuster der Eingabe entstehen beim ersten Lesen. Das soll nicht erst beim Öffnen der Eingabe passieren.

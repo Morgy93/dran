@@ -60,13 +60,14 @@ class TextFileSync(
         if (found.number != null) state.update { it.with(found.number, seen) }
 
         val lines = list.toFileLines(now.toLocalDate())
-        val number = maxOf(state.value.number, found.number ?: 0) + 1
-        val next = render(lines, number, now)
-        if (found.number == null || next.withoutHead() != text.withoutHead()) {
-            state.update { it.with(number, lines) }
-            file.write(next)
+        val next = maxOf(state.value.number, found.number ?: 0) + 1
+        val written = render(lines, next, now)
+        val same = found.number != null && written.withoutHead() == text.withoutHead()
+        if (!same) {
+            state.update { it.with(next, lines) }
+            file.write(written)
         }
-        state.update { it.copy(lastSync = now, problem = null) }
+        state.update { it.with(if (same) found.number else next, lines).copy(lastSync = now, problem = null) }
         list
     }
 }

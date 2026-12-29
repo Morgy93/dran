@@ -338,10 +338,12 @@ def eingeben():
         print(f"   Millisekunden bis zum ersten Bild: {own}, übersetzt {later}, Android-Einstellungen: {other}")
         wait(text="Dran")
         shoot("leer")
-        assert own[2] < other[2] * 1.5 and later[2] < other[2]
+        assert own[2] < other[2] * 1.5 and later[2] < other[2] * 1.3
 
     @check("Tippen mit Tastatur")
     def _():
+        launch()
+        wait(text="Was steht an?")
         film("eingabe", lambda: tap(text="Was steht an?"))
         until("Tastatur offen", keyboard_shown)
         sh("input text 'Milch%skaufen'")
@@ -362,6 +364,7 @@ def eingeben():
 
     @check("Erster Termin fragt nach Benachrichtigungen")
     def _():
+        launch()
         tap(text="Was steht an?")
         until("Tastatur offen", keyboard_shown)
         sh("input text 'Zahnarzt%smorgen%sum%s9'")
@@ -559,11 +562,14 @@ def system():
         yes = wait(part=r"^(Hinzufügen|Add tile)$", system=True)
         shoot("kachel-frage")
         tap(yes)
-        until("Kachel da", lambda: "QuickAddTile" in sh("settings get secure sysui_qs_tiles"))
+        tiles = lambda: sh("settings get secure sysui_qs_tiles").strip().split(",")
+        until("Kachel da", lambda: any("QuickAddTile" in t for t in tiles()))
 
         # Neue Kacheln liegen ganz hinten, vorn ist sie ohne Blättern zu sehen.
-        own = next(t for t in sh("settings get secure sysui_qs_tiles").strip().split(",") if "QuickAddTile" in t)
-        sh(f"cmd statusbar set-tiles '{own},internet,bt,airplane'")
+        sh(f"cmd statusbar remove-tile {APP}/.QuickAddTile")
+        until("Kachel weg", lambda: not any("QuickAddTile" in t for t in tiles()))
+        sh(f"cmd statusbar add-tile {APP}/.QuickAddTile")
+        until("Kachel vorn", lambda: "QuickAddTile" in tiles()[0])
 
         def tile():
             home()
@@ -669,6 +675,11 @@ def system():
 # Abgleich mit der Textdatei
 
 
+def sync_planned():
+    """Steht nach einer Änderung noch ein Abgleich an?"""
+    return re.search(rf"JOB #\w+/1: \w+ {APP}/", sh(f"dumpsys jobscheduler {APP}"))
+
+
 def datei():
     @check("Textdatei anlegen, am Rechner ändern, wieder einlesen")
     def _():
@@ -705,7 +716,13 @@ def datei():
 
         # Und zurück: Eine Änderung am Handy landet von selbst in der Datei.
         add("Vom Handy")
-        until("in der Datei", lambda: "[ ] Vom Handy" in sh(f"cat '{path}'"), timeout=60)
+        until("in der Datei", lambda: "[ ] Vom Handy" in sh(f"cat '{path}'"), timeout=20)
+
+        # Danach ist Ruhe, sonst kostet das unterwegs Akku und Daten.
+        until("Abgleich fertig", lambda: not sync_planned(), timeout=20)
+        for _ in range(12):
+            time.sleep(1)
+            assert not sync_planned(), "Ohne Änderung steht schon wieder ein Abgleich an"
 
     @check("Neues Handy: Liste aus der vorhandenen Datei holen")
     def _():

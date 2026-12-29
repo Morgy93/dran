@@ -35,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +53,7 @@ import de.morgy93.dran.R
 import de.morgy93.dran.data.Settings
 import de.morgy93.dran.data.clock
 import de.morgy93.dran.dran
+import de.morgy93.dran.guarded
 import de.morgy93.dran.sync.SyncState
 import de.morgy93.dran.update.Release
 import de.morgy93.dran.update.Updater.Step
@@ -99,7 +99,6 @@ interface SettingsActions {
 @Composable
 fun SettingsScreen(activity: Activity, onBack: () -> Unit) {
     val app = activity.dran
-    val scope = rememberCoroutineScope()
     val settings by app.settings.flow.collectAsStateWithLifecycle()
     val sync by app.sync.state.flow.collectAsStateWithLifecycle()
     val step by app.updater.step.collectAsStateWithLifecycle()
@@ -118,8 +117,9 @@ fun SettingsScreen(activity: Activity, onBack: () -> Unit) {
     fun connect(uri: Uri?, isNew: Boolean) {
         if (uri == null) return
         connecting = true
-        scope.launch {
-            message = app.sync.connect(uri, isNew)
+        // Läuft auch zu Ende, wenn die Einstellungen inzwischen geschlossen sind.
+        app.scope.launch {
+            guarded { message = app.sync.connect(uri, isNew) }
             connecting = false
         }
     }
@@ -134,7 +134,7 @@ fun SettingsScreen(activity: Activity, onBack: () -> Unit) {
         override fun openFile() { message = null; open.launch(arrayOf("text/*")) }
         override fun syncNow() {
             connecting = true
-            scope.launch { app.sync.run(); connecting = false }
+            app.scope.launch { guarded { app.sync.now() }; connecting = false }
         }
         override fun disconnect() { app.scope.launch { app.sync.disconnect() } }
         override fun addWidget() {
