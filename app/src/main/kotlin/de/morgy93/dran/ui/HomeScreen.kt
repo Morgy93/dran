@@ -512,7 +512,7 @@ private fun InputPill(composer: ComposerState, onClick: () -> Unit) {
             style = Type.entry.copy(color = colors.onBar),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(end = 14.dp),
         )
         Symbol(Icons.Plus, colors.onBar)
     }
