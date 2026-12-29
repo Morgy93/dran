@@ -1,12 +1,16 @@
 package de.morgy93.dran
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
@@ -20,6 +24,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import de.morgy93.dran.data.Section
 import de.morgy93.dran.data.Task
 import de.morgy93.dran.data.toBoard
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,6 +45,12 @@ class HomeTest : ScreenTest() {
             Thread.sleep(5)
         }
         throw AssertionError("nicht eingetreten: $what")
+    }
+
+    /** Die Meldung mit dem Knopf erscheint erst, wenn die Änderung gespeichert ist. */
+    private fun undo() {
+        eventually("Meldung") { compose.onAllNodes(hasText("Zurück")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Zurück").performClick()
     }
 
     private fun tick(title: String) = compose.onNode(
@@ -77,7 +88,7 @@ class HomeTest : ScreenTest() {
         tick("Zählerstand ablesen").performClick()
         eventually("abgehakt") { find("miete").isDone }
         eventually("Zeile weg") { compose.onAllNodes(hasText("Zählerstand ablesen")).fetchSemanticsNodes().isEmpty() }
-        compose.onNodeWithText("Zurück").performClick()
+        undo()
         eventually("wieder da") { !find("miete").isDone }
         compose.onNodeWithText("Zählerstand ablesen").assertIsDisplayed()
         assertEquals(Samples.tasks, store.value.sortedBy { it.rank })
@@ -141,7 +152,7 @@ class HomeTest : ScreenTest() {
         eventually("Uhrzeit") { find("finanzamt").time == LocalTime.of(9, 0) }
         compose.onNodeWithContentDescription("Löschen").performScrollTo().performClick()
         eventually("gelöscht") { store.value.none { it.id == "finanzamt" } }
-        compose.onNodeWithText("Zurück").performClick()
+        undo()
         eventually("zurückgeholt") { store.value.any { it.id == "finanzamt" } }
         compose.onNodeWithContentDescription("Titel").assertDoesNotExist()
     }
@@ -171,5 +182,16 @@ class HomeTest : ScreenTest() {
         tick("Brot kaufen").performScrollTo().performClick()
         eventually("wieder offen") { !find("brot").isDone }
         assertEquals("Brot kaufen", store.value.filter { !it.isDone }.minBy { it.rank }.title)
+    }
+
+    @Test
+    fun `der Rand unten hat die Farbe des Bogens dahinter`() {
+        home(emptyList())
+        compose.waitForIdle()
+        runBlocking { store.update { List(30) { Task("t$it", "Eintrag $it", since = Samples.today) } } }
+        eventually("viele Einträge") { compose.onAllNodes(hasText("Eintrag", substring = true)).fetchSemanticsNodes().size > 5 }
+        compose.mainClock.advanceTimeBy(2_000)
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        assertEquals(Color(0xFFFFD54A), pixels[8, pixels.height - 8])
     }
 }

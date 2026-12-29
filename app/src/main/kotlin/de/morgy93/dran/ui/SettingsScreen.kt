@@ -185,8 +185,8 @@ fun SettingsContent(view: SettingsView, actions: SettingsActions, onBack: () -> 
         modifier = Modifier
             .fillMaxSize()
             .background(sheet.paper)
-            .verticalScroll(rememberScrollState())
             .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .besideCutout()
             .padding(bottom = 24.dp),
@@ -249,7 +249,7 @@ fun SettingsContent(view: SettingsView, actions: SettingsActions, onBack: () -> 
 
         val plain = sheet.copy(paper = sheet.ink.copy(alpha = 0.07f))
         Card("Umzug von Microsoft To Do", plain) {
-            Hint("In To Do eine Liste öffnen, oben auf ⋮ und „Kopie senden“ tippen, dann Dran auswählen. Jede Zeile wird ein Eintrag.", plain)
+            Hint("In To Do eine Liste öffnen, oben auf ⋮ und „Senden“ oder „Kopie senden“ tippen, dann Dran auswählen. Jede Zeile wird ein Eintrag.", plain)
         }
 
         Card("Version ${BuildConfig.VERSION_NAME}", plain) {

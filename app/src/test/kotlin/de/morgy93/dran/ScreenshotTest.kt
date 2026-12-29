@@ -1,5 +1,6 @@
 package de.morgy93.dran
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -7,6 +8,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import de.morgy93.dran.data.Settings
 import de.morgy93.dran.sync.SyncState
@@ -145,4 +147,31 @@ class ScreenshotTest : ScreenTest() {
     @Test
     @Config(qualifiers = "w946dp-h425dp-land-420dpi")
     fun landscape() { home(); shoot("quer") }
+
+    @Test
+    fun ziehen() {
+        home()
+        compose.onNodeWithText("Geschenk für Mama überlegen").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(20) { moveBy(Offset(0f, 13f), 24) }
+        }
+        compose.mainClock.advanceTimeBy(500)
+        shoot("ziehen")
+    }
+
+    @Test
+    fun zurueck() = undo("zurueck", dark = false)
+
+    @Test
+    fun zurueckDunkel() = undo("zurueck-dunkel", dark = true)
+
+    private fun undo(name: String, dark: Boolean) {
+        home(dark = dark)
+        compose.onNode(hasScrollToKeyAction()).performScrollToIndex(5)
+        compose.onNodeWithText("Bescheid vom Finanzamt").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_500)
+        shoot(name)
+    }
 }

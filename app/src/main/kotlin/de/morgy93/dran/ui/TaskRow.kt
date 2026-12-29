@@ -106,7 +106,7 @@ fun TaskRow(
                 horizontalAlignment = Alignment.End,
                 modifier = Modifier
                     .padding(start = 14.dp, top = 11.dp, bottom = 7.dp)
-                    .clearAndSetSemantics { },
+                    .clearAndSetSemantics { contentDescription = listOfNotNull(number, unit).joinToString(" ") },
             ) {
                 BasicText(number, style = Type.number.copy(color = ink))
                 if (unit != null) {

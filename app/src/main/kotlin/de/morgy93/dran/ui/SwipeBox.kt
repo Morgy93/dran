@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -89,8 +90,11 @@ fun SwipeBox(
         ),
     ) {
         val shift = { if (pull != 0f) resist(pull, threshold) else back.value }
-        Hint(right, sheet, armed > 0, { shift() / threshold }, Modifier.matchParentSize(), Alignment.CenterStart)
-        Hint(left, sheet, armed < 0, { -shift() / threshold }, Modifier.matchParentSize(), Alignment.CenterEnd)
+        val moving by remember { derivedStateOf { shift() != 0f } }
+        if (moving) {
+            Hint(right, sheet, armed > 0, { shift() / threshold }, Modifier.matchParentSize(), Alignment.CenterStart)
+            Hint(left, sheet, armed < 0, { -shift() / threshold }, Modifier.matchParentSize(), Alignment.CenterEnd)
+        }
         Box(Modifier.offset { IntOffset(shift().roundToInt(), 0) }) { content() }
     }
 }

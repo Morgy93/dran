@@ -20,8 +20,10 @@ import de.morgy93.dran.ui.DranTheme
 import de.morgy93.dran.ui.HomeScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.ListSerializer
+import org.junit.After
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
@@ -40,6 +42,15 @@ abstract class ScreenTest {
 
     protected val store by lazy {
         Stored(File(folder.root, "a.json"), ListSerializer(Task.serializer()), emptyList(), CoroutineScope(Dispatchers.IO))
+    }
+
+    private val scope = CoroutineScope(Dispatchers.Main)
+
+    /** Erst fertig schreiben, dann darf der Testordner weg. Was der Abbau noch auslöst, zählt nicht mehr. */
+    @After
+    fun finishWriting() {
+        scope.cancel()
+        runBlocking { store.update { it } }
     }
 
     protected fun show(dark: Boolean = false, keyboard: Boolean = false, content: @Composable () -> Unit) {
@@ -61,7 +72,7 @@ abstract class ScreenTest {
 
     protected fun home(tasks: List<Task> = Samples.tasks, dark: Boolean = false, keyboard: Boolean = false) {
         runBlocking { store.update { tasks } }
-        val desk = Desk(store, CoroutineScope(Dispatchers.Main)) { Samples.now }
+        val desk = Desk(store, scope) { Samples.now }
         show(dark, keyboard) {
             val list by store.flow.collectAsState()
             HomeScreen(list, Samples.today, desk, {})

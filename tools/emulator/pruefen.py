@@ -2,13 +2,14 @@
 """Bedient Dran in einem laufenden Emulator und prüft, was Unit-Tests nicht sehen: Tastatur,
 Benachrichtigungen, Kachel, Widget, Dateiauswahl und Updates.
 
-Aufruf: pruefen.py <bedienen|system|daten> <Ordner mit Dran-1.apk, Dran-2.apk, Dran-3.apk> <Ordner für Bilder>
+Aufruf: pruefen.py <eingeben|bedienen|system|datei|update> <Ordner mit Dran-1.apk, Dran-2.apk, Dran-3.apk> <Ordner für Bilder>
 """
 
 import functools
 import hashlib
 import http.server
 import json
+import os
 import re
 import shlex
 import shutil
@@ -21,17 +22,20 @@ import xml.etree.ElementTree as ET
 from datetime import date, timedelta
 from pathlib import Path
 
+ADB = shutil.which("adb") or os.environ["ANDROID_HOME"] + "/platform-tools/adb"
 APP = "de.morgy93.dran"
 FILES = f"/data/user/0/{APP}/files"
 group, apks, out = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 out.mkdir(parents=True, exist_ok=True)
+os.environ["TZ"] = "Europe/Berlin"
+time.tzset()
 
 
 # Werkzeug
 
 
 def adb(*args, timeout=90, check=True, raw=False):
-    done = subprocess.run(["adb", *args], capture_output=True, timeout=timeout)
+    done = subprocess.run([ADB, *args], capture_output=True, timeout=timeout)
     if check and done.returncode:
         raise RuntimeError(f"adb {' '.join(args)[:120]}: {(done.stderr or done.stdout).decode(errors='replace')[:400]}")
     return done.stdout if raw else done.stdout.decode(errors="replace")
@@ -41,6 +45,15 @@ def sh(command, **options):
     return adb("shell", command, **options)
 
 
+def root():
+    """„adb root“ startet den Dienst im Emulator neu, dabei bricht die Verbindung kurz ab."""
+    end = time.time() + 60
+    while sh("id -u", check=False).strip() != "0":
+        assert time.time() < end, "Kein Zugriff als root"
+        adb("root", check=False)
+        time.sleep(2)
+
+
 class Node:
     def __init__(self, element):
         self.text = element.get("text", "")
@@ -48,7 +61,7 @@ class Node:
         self.id = element.get("resource-id", "")
         self.kind = element.get("class", "").rsplit(".", 1)[-1]
         self.package = element.get("package", "")
-        self.checked = element.get("checked") == "true"
+        self.checkable = element.get("checkable") == "true"
         self.left, self.top, self.right, self.bottom = map(int, re.findall(r"-?\d+", element.get("bounds")))
 
     @property
@@ -65,15 +78,24 @@ def screen():
         xml = adb("exec-out", "uiautomator", "dump", "/dev/tty", check=False)
         end = xml.rfind("</hierarchy>")
         if end > 0:
-            return [Node(e) for e in ET.fromstring(xml[xml.index("<?xml"):end + 12]).iter("node")]
+            nodes = [Node(e) for e in ET.fromstring(xml[xml.index("<?xml"):end + 12]).iter("node")]
+            hangs = next((n.text for n in nodes if n.text.endswith("reagiert nicht") and "Dran" not in n.text), None)
+            if not hangs:
+                return nodes
+            # Auf dem langsamen Emulator hängt manchmal Android selbst. Dieselbe Meldung über Dran bliebe stehen und fiele auf.
+            print(f"   {hangs}, wird abgewartet")
+            tap(next(n for n in nodes if n.text == "Warten"))
         time.sleep(0.4)
     raise RuntimeError(f"Bildschirm nicht lesbar: {xml[:200]}")
 
 
-def matches(node, text=None, desc=None, part=None, kind=None, id=None):
+def matches(node, text=None, desc=None, part=None, kind=None, id=None, own=False, system=False, checkable=False):
+    """[own] sucht nur in Dran, [system] nur außerhalb, also in den Dialogen und Einstellungen von Android."""
     return ((text is None or node.text == text) and (desc is None or node.desc == desc)
             and (part is None or re.search(part, node.text) or re.search(part, node.desc))
-            and (kind is None or node.kind == kind) and (id is None or node.id.endswith(id)))
+            and (kind is None or node.kind == kind) and (id is None or node.id.endswith(id))
+            and (not own or node.package == APP) and (not system or node.package != APP)
+            and (not checkable or node.checkable))
 
 
 def find(**what):
@@ -88,6 +110,16 @@ def wait(timeout=15, **what):
             return node
         if time.time() > end:
             raise AssertionError(f"Nicht zu sehen: {what}")
+
+
+def wait_still(**what):
+    """Wartet, bis sich das Element nicht mehr bewegt, etwa weil gerade die Tastatur aufgeht."""
+    node = wait(**what)
+    for _ in range(8):
+        last, node = node, wait(**what)
+        if node.center == last.center:
+            return node
+    raise AssertionError(f"Bewegt sich noch: {what}")
 
 
 def wait_gone(timeout=10, **what):
@@ -114,6 +146,18 @@ def tap(node=None, **what):
     return node
 
 
+def hold(node):
+    """Lange drücken."""
+    sh("input motionevent DOWN {0} {1}; sleep 1; input motionevent UP {0} {1}".format(*node.center))
+
+
+def drag(start, end, steps=15):
+    """Lange drücken und dann ziehen. „input draganddrop“ zieht schon los, bevor das lange Drücken erkannt ist."""
+    way = [tuple(a + (b - a) * n // steps for a, b in zip(start, end)) for n in range(1, steps + 1)]
+    moves = [f"input motionevent MOVE {x} {y}" for x, y in way]
+    sh("; ".join(["input motionevent DOWN %d %d; sleep 0.8" % start, *moves, "sleep 0.4; input motionevent UP %d %d" % end]))
+
+
 def back():
     sh("input keyevent BACK")
 
@@ -129,7 +173,7 @@ def shoot(name):
 def film(name, action, seconds=3):
     """Nimmt auf, was [action] auslöst, und legt die Einzelbilder nebeneinander."""
     path = f"/sdcard/{name}.mp4"
-    recorder = subprocess.Popen(["adb", "shell", f"screenrecord --time-limit {seconds} --size 558x1242 {path}"])
+    recorder = subprocess.Popen([ADB, "shell", f"screenrecord --time-limit {seconds} --size 558x1242 --bit-rate 2000000 {path}"])
     time.sleep(0.8)
     action()
     recorder.wait(timeout=seconds + 20)
@@ -155,7 +199,7 @@ def share(text, subject=None):
 def add(text, **more):
     """Trägt über „Teilen“ ein. Anders als „input text“ kann das auch Umlaute."""
     share(text, **more)
-    tap(desc="Eintragen")
+    tap(wait_still(desc="Eintragen"))
     wait_gone(desc="Eintragen")
 
 
@@ -167,7 +211,7 @@ def write_app_file(name, text):
 
 
 def tasks():
-    return json.loads(sh(f"cat {FILES}/aufgaben.json"))
+    return json.loads(sh(f"cat {FILES}/aufgaben.json 2>/dev/null", check=False).strip() or "[]")
 
 
 def task(title):
@@ -200,8 +244,19 @@ def seed(count=0):
 def fresh(version=1, notify=True):
     sh(f"pm uninstall {APP}", check=False)
     adb("install", str(apks / f"Dran-{version}.apk"))
+    # Android 17 schützt das lokale Netz, und der Rechner mit den Updates steht dort.
+    sh(f"pm grant {APP} android.permission.ACCESS_LOCAL_NETWORK", check=False)
     if notify:
         sh(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
+
+
+def compile_app():
+    """Übersetzt die App mit dem mitgelieferten Profil. Android macht das nach der Installation von selbst, meist über Nacht."""
+    answer = sh(f"am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n {APP}/androidx.profileinstaller.ProfileInstallReceiver")
+    assert re.search(r"result=[12]\b", answer), "Das Profil fehlt: " + answer
+    assert "Success" in sh(f"cmd package compile -m speed-profile -f {APP}")
+    state = re.search(rf"\[{APP}\].*?(?=\n  \[|\Z)", sh("dumpsys package dexopt"), re.S)
+    assert state and "status=speed-profile" in state.group(0), f"Nicht übersetzt: {state and state.group(0)}"
 
 
 def version():
@@ -212,12 +267,42 @@ def keyboard_shown():
     return "mInputShown=true" in sh("dumpsys input_method")
 
 
+def scroll(package):
+    """Rollt kräftig hin und her. Liefert die Zahl der Bilder und mittlere Zeiten je Bild in Millisekunden."""
+    sh(f"dumpsys gfxinfo {package} reset")
+    for start, end in [(1900, 600)] * 5 + [(700, 2000)] * 5:
+        sh(f"input swipe 500 {start} 500 {end} 120")
+        time.sleep(0.5)
+    head, rows = [], []
+    for line in sh(f"dumpsys gfxinfo {package} framestats").splitlines():
+        cells = line.strip().rstrip(",").split(",")
+        if cells[0] == "Flags":
+            head = cells
+        elif cells[0] == "0" and len(cells) == len(head):
+            rows.append(dict(zip(head, map(int, cells))))
+    assert rows, "Keine Messwerte"
+    work = sorted((r["SyncQueued"] - r["HandleInputStart"]) / 1e6 for r in rows)
+    draw = sorted((r["FrameCompleted"] - r["SyncStart"]) / 1e6 for r in rows)
+    return len(rows), work[len(rows) // 2], work[len(rows) * 9 // 10], draw[len(rows) // 2]
+
+
+def tidy_status_bar():
+    """Vorführmodus: feste Uhr und keine fremden Symbole auf den Bildern."""
+    sh("settings put global sysui_demo_allowed 1")
+    for command in ("enter", "clock -e hhmm 0930", "battery -e level 90 -e plugged false",
+                    "network -e wifi show -e level 4 -e fully true", "notifications -e visible false"):
+        sh(f"am broadcast -a com.android.systemui.demo -e command {command}", check=False)
+
+
 def rotate(quarter):
     sh(f"settings put system accelerometer_rotation 0; settings put system user_rotation {quarter}")
     time.sleep(1.5)
 
 
 checks = []
+
+# Protokolle, die ein Neustart sonst löschen würde
+logs = []
 
 
 def check(name):
@@ -230,24 +315,30 @@ def check(name):
     return register
 
 
-# Bedienen: Eingabe, Abhaken, Wischen, Ziehen
+# Start, Eingabe, Teilen
 
 
-def bedienen():
+def eingeben():
     @check("Kaltstart")
     def _():
         fresh(notify=False)
-        state = re.search(rf"\[{APP}\].*?(?=\n  \[|\Z)", sh("dumpsys package dexopt"), re.S)
-        print("   übersetzt:", " ".join(re.findall(r"status=\S+|reason=\S+", state.group(0) if state else "?")[:2]))
-        times = []
-        for _ in range(6):
-            stop()
-            time.sleep(1)
-            times.append(int(re.search(r"TotalTime: (\d+)", sh(f"am start -W -n {APP}/.MainActivity")).group(1)))
-        print("   Millisekunden bis zum ersten Bild:", times)
+
+        def starts(package, activity):
+            times = []
+            for _ in range(5):
+                sh(f"am force-stop {package}")
+                time.sleep(1)
+                times.append(int(re.search(r"TotalTime: (\d+)", sh(f"am start -W -n {package}/{activity}")).group(1)))
+            return sorted(times)
+
+        # Der Emulator ist viel langsamer als ein Handy, aussagekräftig ist nur der Vergleich.
+        other, own = starts("com.android.settings", ".Settings"), starts(APP, ".MainActivity")
+        compile_app()
+        later = starts(APP, ".MainActivity")
+        print(f"   Millisekunden bis zum ersten Bild: {own}, übersetzt {later}, Android-Einstellungen: {other}")
         wait(text="Dran")
         shoot("leer")
-        assert min(times) < 2500, times
+        assert own[2] < other[2] * 1.5 and later[2] < other[2]
 
     @check("Tippen mit Tastatur")
     def _():
@@ -264,7 +355,7 @@ def bedienen():
         shoot("eingabe-warten")
         tap(desc="Eintragen")
         until("gespeichert", lambda: task("Paket"))
-        assert task("Paket")["section"] == "WARTEN"
+        assert task("Paket").get("section") == "WARTEN"
         back()
         wait_gone(desc="Eintragen")
         wait(text="Was steht an?")
@@ -277,10 +368,17 @@ def bedienen():
         time.sleep(0.6)
         shoot("eingabe-termin")
         tap(desc="Eintragen")
-        wait(id="permission_allow_button")
+        wait_still(id="permission_allow_button")
         shoot("erlaubnis")
-        tap(id="permission_allow_button")
-        until("erlaubt", lambda: "POST_NOTIFICATIONS: granted=true" in sh(f"dumpsys package {APP}"))
+
+        def allowed():
+            # Ein Tippen während der Einblendung verschluckt Android.
+            button = find(id="permission_allow_button")
+            if button:
+                tap(button)
+            return "POST_NOTIFICATIONS: granted=true" in sh(f"dumpsys package {APP}")
+
+        until("erlaubt", allowed)
         back()
 
     @check("Teilen aus anderen Apps")
@@ -302,8 +400,14 @@ def bedienen():
         until("Liste übernommen", lambda: task("Käse") and task("Nüsse"))
         assert not any("Gesendet" in t["title"] for t in tasks())
 
+
+# Abhaken, Wischen, Ziehen, Drehen, Rollen
+
+
+def bedienen():
     @check("Abhaken und zurücknehmen")
     def _():
+        fresh()
         seed()
         launch()
         node = wait(desc="Zählerstand ablesen", kind="CheckBox")
@@ -317,28 +421,32 @@ def bedienen():
 
     @check("Wischen")
     def _():
-        x, y = wait(text="Rechnung Zahnarzt überweisen").center
+        launch()
+        x, y = wait_still(text="Rechnung Zahnarzt überweisen").center
         film("wischen", lambda: sh(f"input swipe 250 {y} 850 {y} 500"))
         until("erledigt", lambda: task("Rechnung Zahnarzt überweisen").get("doneAt"))
-        x, y = wait(text="Bescheid vom Finanzamt").center
+        x, y = wait_still(text="Bescheid vom Finanzamt").center
         sh(f"input swipe 850 {y} 250 {y} 300")
         wait(text="Wann nachhaken?")
         time.sleep(0.5)
         shoot("nachhaken")
         tap(text="In einer Woche")
         until("verschoben", lambda: task("Bescheid vom Finanzamt").get("date") == (date.today() + timedelta(days=7)).isoformat())
+        wait_gone(text="Wann nachhaken?")
         shoot("nachgehakt")
 
     @check("Ziehen in einen anderen Abschnitt")
     def _():
-        start, target = wait(text="Geschenk für Mama überlegen"), wait(text="Bescheid vom Finanzamt")
-        sh("input draganddrop %d %d %d %d 1200" % (*start.center, target.center[0], target.center[1] + 60))
-        until("verschoben", lambda: task("Geschenk für Mama überlegen")["section"] == "WARTEN")
+        launch()
+        start, (x, y) = wait_still(text="Geschenk für Mama überlegen").center, wait(text="Bescheid vom Finanzamt").center
+        film("ziehen", lambda: drag(start, (x, y + 60)), seconds=5)
+        until("verschoben", lambda: task("Geschenk für Mama überlegen").get("section") == "WARTEN")
         time.sleep(0.8)
         shoot("gezogen")
 
     @check("Detailansicht mit Tastatur")
     def _():
+        launch()
         tap(text="Paket von Oma")
         wait(text="dhl.de öffnen")
         shoot("detail")
@@ -353,7 +461,7 @@ def bedienen():
         until("umbenannt", lambda: task("Paket von Oma Leni"))
         shoot("detail-zu")
 
-    @check("Mitternacht, Drehen, dunkel, große Schrift")
+    @check("Drehen, dunkel, große Schrift")
     def _():
         seed()
         launch()
@@ -370,7 +478,7 @@ def bedienen():
         time.sleep(1.5)
         shoot("dunkel")
         sh("settings put system font_scale 1.5")
-        time.sleep(1.5)
+        time.sleep(4)
         shoot("dunkel-gross")
         sh("settings put system font_scale 1.0; cmd uimode night no")
         time.sleep(1)
@@ -380,19 +488,38 @@ def bedienen():
         seed(300)
         launch()
         wait(text="Dran")
-        sh(f"dumpsys gfxinfo {APP} reset")
-        for _ in range(5):
-            sh("input swipe 500 1900 500 600 120")
-            time.sleep(0.5)
-        for _ in range(5):
-            sh("input swipe 500 700 500 2000 120")
-            time.sleep(0.5)
+        own = scroll(APP)
         shoot("viel")
-        stats = sh(f"dumpsys gfxinfo {APP}")
-        print("   " + " · ".join(re.findall(r"(?:Total frames rendered|Janky frames|50th percentile|90th percentile|95th percentile|99th percentile): .*", stats)[:6]))
+        compile_app()
+        launch()
+        wait(text="Dran")
+        later = scroll(APP)
+        sh("am start -W -n com.android.settings/.Settings")
+        other = scroll("com.android.settings")
+        # Ohne Grafikkarte dauert das Zeichnen im Emulator lange, aussagekräftig ist die Rechenzeit der App im Vergleich.
+        for name, (count, work, slow, draw) in (("Dran", own), ("Dran übersetzt", later), ("Android-Einstellungen", other)):
+            print(f"   {name}: {count} Bilder, Rechnen {work:.0f} ms (jedes zehnte über {slow:.0f} ms), Zeichnen {draw:.0f} ms")
+
+    # Stellt die Uhr um und steht deshalb am Schluss.
+    @check("Um Mitternacht wird morgen zu heute")
+    def _():
+        seed()
+        sh(f"settings put global auto_time 0; date {date.today():%m%d}2359{date.today():%Y}.30")
+        launch()
+        wait(text="Dran")
+        shoot("vor-mitternacht")
+
+        def moved():
+            nodes = screen()
+            task_row, waiting = (next((n for n in nodes if n.text == text), None) for text in ("Papiertonne rausstellen", "Warten"))
+            return task_row and waiting and task_row.center[1] < waiting.center[1]
+
+        assert not moved(), "Vor Mitternacht gehört es noch nach „Später“"
+        until("unter „Dran“", moved, timeout=60)
+        shoot("nach-mitternacht")
 
 
-# System: Benachrichtigungen, Kachel, Kurzbefehle, Widget, Neustart
+# Benachrichtigungen, Kachel, Kurzbefehle, Widget, Neustart
 
 
 def system():
@@ -412,7 +539,7 @@ def system():
         sh("dumpsys deviceidle unforce; dumpsys battery reset; svc power stayon true; input keyevent WAKEUP; wm dismiss-keyguard")
         time.sleep(1)
         sh("cmd statusbar expand-notifications")
-        wait(text="Tee abgießen")
+        wait(text="Tee abgießen", timeout=40)
         time.sleep(0.8)
         shoot("benachrichtigung")
         if not find(text="Erledigt"):
@@ -421,23 +548,39 @@ def system():
             sh(f"input swipe {x} {y} {x} {y + 500} 300")
         tap(text="Erledigt")
         until("erledigt", lambda: task("Tee abgießen").get("doneAt"))
-        until("weggeräumt", lambda: "Tee abgießen" not in re.sub(r"(?s)Notification List.*?Archive|mArchive.*", "", sh("dumpsys notification --noredact").split("mArchive")[0]), timeout=8)
+        until("weggeräumt", lambda: APP not in sh("cmd notification list"), timeout=8)
         sh("cmd statusbar collapse")
 
     @check("Kachel")
     def _():
-        tile = f"{APP}/{APP}.QuickAddTile"
-        sh(f"cmd statusbar add-tile {tile}")
-        time.sleep(1)
-        sh("cmd statusbar expand-settings")
-        time.sleep(2)
+        launch()
+        tap(desc="Einstellungen")
+        tap(text="Kachel")
+        yes = wait(part=r"^(Hinzufügen|Add tile)$", system=True)
+        shoot("kachel-frage")
+        tap(yes)
+        until("Kachel da", lambda: "QuickAddTile" in sh("settings get secure sysui_qs_tiles"))
+
+        # Neue Kacheln liegen ganz hinten, vorn ist sie ohne Blättern zu sehen.
+        own = next(t for t in sh("settings get secure sysui_qs_tiles").strip().split(",") if "QuickAddTile" in t)
+        sh(f"cmd statusbar set-tiles '{own},internet,bt,airplane'")
+
+        def tile():
+            home()
+            sh("cmd statusbar expand-settings")
+            return wait_still(part="^Eintragen", system=True, timeout=40)
+
+        node = tile()
         shoot("kachel")
-        sh("cmd statusbar collapse")
-        time.sleep(1)
-        sh(f"cmd statusbar click-tile {tile}")
-        wait(desc="Eintragen")
+        tap(node)
+        wait(desc="Eintragen", own=True)
         until("Tastatur offen", keyboard_shown)
-        sh("input text 'Von%sder%sKachel'")
+        sh("input text 'Von%sder'")
+        # Mittendrin weg: Was schon dasteht, ist beim nächsten Mal noch da.
+        tap(tile())
+        wait(text="Von der")
+        until("Tastatur offen", keyboard_shown)
+        sh("input text '%sKachel'")
         time.sleep(0.5)
         shoot("kachel-eingabe")
         tap(desc="Eintragen")
@@ -447,11 +590,18 @@ def system():
 
     @check("Kurzbefehle am App-Symbol")
     def _():
-        home()
-        time.sleep(1)
-        sh("input swipe 558 2000 558 700 200")
-        icon = wait(text="Dran")
-        sh("input swipe %d %d %d %d 900" % (*icon.center, *icon.center))
+        def in_drawer():
+            for way in ("input swipe 558 2000 558 700 200", "input keyevent ALL_APPS", "input swipe 558 1700 558 300 400"):
+                home()
+                time.sleep(1)
+                sh(way)
+                time.sleep(1)
+                icon = find(text="Dran", system=True)
+                if icon:
+                    return icon
+
+        until("App-Symbol", in_drawer, timeout=40)
+        hold(wait_still(text="Dran", system=True))
         wait(part="Ich warte auf")
         shoot("kurzbefehle")
         tap(part="Ich warte auf")
@@ -504,45 +654,22 @@ def system():
     def _():
         add("Übermorgen anrufen am 1.2. um 8 Uhr")
         until("Wecker", lambda: APP + ".REMIND" in sh("dumpsys alarm"))
+        logs.append(adb("logcat", "-d"))
         adb("reboot")
         time.sleep(8)
         adb("wait-for-device", timeout=120)
         until("gestartet", lambda: sh("getprop sys.boot_completed", check=False).strip() == "1", timeout=150)
-        adb("root")
-        adb("wait-for-device")
+        root()
         until("Wecker nach Neustart", lambda: APP + ".REMIND" in sh("dumpsys alarm", check=False), timeout=60)
         home()
         time.sleep(3)
         shoot("nach-neustart")
 
 
-# Daten: Textdatei und Updates
+# Abgleich mit der Textdatei
 
 
-def daten():
-    folder = out / "server"
-    folder.mkdir(exist_ok=True)
-
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def __init__(self, *args):
-            super().__init__(*args, directory=str(folder))
-
-        def log_message(self, text, *args):
-            print("   Server:", text % args)
-
-    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8000), Quiet).serve_forever, daemon=True).start()
-
-    def offer(code):
-        apk = (apks / f"Dran-{code}.apk").read_bytes()
-        (folder / "Dran.apk").write_bytes(apk)
-        (folder / "update.json").write_text(json.dumps(dict(
-            versionCode=code, versionName=f"0.0.{code}", sha256=hashlib.sha256(apk).hexdigest(), notes="Nur ein Test.")))
-
-    def forget_check():
-        """Damit die App beim nächsten Öffnen sofort wieder nachsieht."""
-        stop()
-        sh(f"rm -f {FILES}/update.json {FILES}/update.json.alt")
-
+def datei():
     @check("Textdatei anlegen, am Rechner ändern, wieder einlesen")
     def _():
         fresh()
@@ -580,6 +707,58 @@ def daten():
         add("Vom Handy")
         until("in der Datei", lambda: "[ ] Vom Handy" in sh(f"cat '{path}'"), timeout=60)
 
+    @check("Neues Handy: Liste aus der vorhandenen Datei holen")
+    def _():
+        open_titles = lambda: {t["title"] for t in tasks() if not t.get("doneAt")}
+        before = open_titles()
+        assert len(before) > 5, before
+        fresh()
+        launch()
+        tap(desc="Einstellungen")
+        tap(text="Vorhandene öffnen")
+        file = wait(part=r"^Dran.*\.txt$", timeout=20)
+        shoot("datei-oeffnen")
+        tap(file)
+        wait(part="Abgeglichen", timeout=20)
+        assert open_titles() == before, open_titles() ^ before
+        back()
+        wait(text="Vom Rechner")
+        time.sleep(2)
+        shoot("umgezogen")
+
+
+# Updates, geladen vom Rechner statt von GitHub
+
+
+def update():
+    folder = out / "server"
+    folder.mkdir(exist_ok=True)
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *args):
+            super().__init__(*args, directory=str(folder))
+
+        def log_message(self, text, *args):
+            print("   Server:", text % args)
+
+    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8000), Quiet).serve_forever, daemon=True).start()
+
+    def offer(code):
+        apk = (apks / f"Dran-{code}.apk").read_bytes()
+        (folder / "Dran.apk").write_bytes(apk)
+        (folder / "update.json").write_text(json.dumps(dict(
+            versionCode=code, versionName=f"0.0.{code}", sha256=hashlib.sha256(apk).hexdigest(), notes="Nur ein Test.")))
+
+    silent = dict(at=0)
+
+    def forget_check():
+        """Damit die App beim nächsten Öffnen sofort wieder nachsieht."""
+        stop()
+        sh(f"rm -f {FILES}/update.json {FILES}/update.json.alt")
+
+    install = dict(part=r"(?i)^(aktualisieren|update|installieren|install)$", system=True)
+    settings = dict(part=r"(?i)^(einstellungen|settings)$", system=True)
+
     @check("Erstes Update, Android fragt einmal nach")
     def _():
         offer(2)
@@ -588,23 +767,24 @@ def daten():
         node = wait(part="Version 0.0.2 installieren", timeout=30)
         shoot("update-da")
         tap(node)
-        time.sleep(3)
+        wait_still(**settings, timeout=40)
         shoot("update-frage")
-        settings = find(part=r"(?i)^(einstellungen|settings)$")
-        if settings and settings.package != APP:
-            tap(settings)
-            switch = wait(kind="Switch")
-            shoot("update-erlauben")
-            tap(switch)
-            time.sleep(1)
-            back()
-        button = wait(part=r"(?i)^(aktualisieren|update|installieren|install)$", timeout=20)
+        # Erst abgebrochen, dann doch noch einmal.
+        back()
+        wait_gone(**settings)
+        tap(wait_still(part="Version 0.0.2 installieren"))
+        tap(wait_still(**settings, timeout=40))
+        switch = wait_still(checkable=True, system=True)
+        shoot("update-erlauben")
+        tap(switch)
+        # Nach dem Umlegen kommt die Frage von selbst nach vorn.
+        button = wait_still(**install, timeout=40)
         shoot("update-bestaetigen")
         tap(button)
         until("Version 2 läuft", lambda: version() == 2, timeout=60)
         until("Hinweis danach", lambda: "ist da" in sh("dumpsys notification --noredact"), timeout=30)
         sh("cmd statusbar expand-notifications")
-        time.sleep(1.5)
+        wait_still(part="ist da", system=True, timeout=30)
         shoot("update-fertig")
         sh("cmd statusbar collapse")
 
@@ -612,6 +792,7 @@ def daten():
     def _():
         offer(3)
         forget_check()
+        before = version()
         sh(f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
         launch()
         tap(desc="Einstellungen")
@@ -621,29 +802,32 @@ def daten():
             sh("input swipe 500 1900 500 900 300")
             time.sleep(1)
         shoot("update-bereit")
-        assert version() == 2, "Solange die App offen ist, soll nichts passieren"
+        assert version() == before, "Solange die App offen ist, soll nichts passieren"
         home()
         until("Version 3 läuft", lambda: version() == 3, timeout=45)
+        silent["at"] = time.time()
         shoot("update-still")
         launch()
         wait(text="Dran")
 
-    @check("Update im Hintergrund, ohne die App zu öffnen")
+    @check("Drittes Update über den täglichen Auftrag, ohne die App zu öffnen")
     def _():
+        offer(1)
         fresh(1)
         sh(f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
-        offer(1)
         launch()
         wait(text="Dran")
-        home()
         time.sleep(3)
-        offer(2)
-        forget_check()
-        launch()
         home()
+        time.sleep(2)
+        # Beenden ohne „force-stop“, der würde auch den Auftrag löschen. Klappt erst, wenn die App ganz im Hintergrund ist.
+        until("App beendet", lambda: not sh(f"am kill {APP}; sleep 0.5; pidof {APP}", check=False).strip(), timeout=30)
+        sh(f"rm -f {FILES}/update.json {FILES}/update.json.alt")
+        offer(2)
+        # Android spielt still höchstens alle 30 Sekunden etwas ein, sonst will es eine Bestätigung.
+        time.sleep(max(0, silent["at"] + 32 - time.time()))
+        sh(f"cmd jobscheduler run -f {APP} 3")
         until("Version 2 läuft", lambda: version() == 2, timeout=45)
-        # Und einmal über den täglichen Auftrag
-        until("Auftrag steht", lambda: f"{APP}/.update.UpdateJob" in sh(f"dumpsys jobscheduler {APP}"), timeout=20)
 
     @check("Beschädigtes Update wird abgelehnt")
     def _():
@@ -662,9 +846,9 @@ def daten():
 
 # Ablauf
 
-{"bedienen": bedienen, "system": system, "daten": daten}[group]()
-adb("root")
-adb("wait-for-device")
+{"eingeben": eingeben, "bedienen": bedienen, "system": system, "datei": datei, "update": update}[group]()
+root()
+tidy_status_bar()
 sh("logcat -c", check=False)
 failed = []
 for name, run in checks:
@@ -686,10 +870,10 @@ for name, run in checks:
         sh("cmd statusbar collapse", check=False)
         home()
 
-log = adb("logcat", "-d", check=False)
-(out / "logcat.txt").write_text(log)
+log = "".join([*logs, adb("logcat", "-d", check=False)])
+(out / "logcat.txt").write_text("".join(line for line in log.splitlines(True) if APP in line or re.search(r" (Dran|AndroidRuntime|PackageInstaller\w*) *: | E ActivityManager: ", line)))
 crashes = re.findall(r"(?m)^.*(?:FATAL EXCEPTION|ANR in de\.morgy93).*\n(?:.*\n){0,12}", log)
-crashes = [c for c in crashes if APP in c]
+crashes = [c for c in crashes if APP in c] + re.findall(r"(?m)^.* E Dran +: .*$", log)
 for crash in crashes:
     print(crash)
 print(f"\n{len(checks) - len(failed)} von {len(checks)} in Ordnung" + (f", fehlgeschlagen: {', '.join(failed)}" if failed else "") + (f", {len(crashes)} Abstürze" if crashes else ""))

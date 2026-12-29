@@ -38,6 +38,11 @@ class DraftTest {
         assertEquals("Show heute Abend schauen", draft.read(now).title)
         assertNull(draft.read(now).schedule.date)
         assertNull(Draft("Paket", chosenSchedule = Schedule(today)).withoutSchedule(now).read(now).schedule.date)
+        for (text in listOf("Zahnarzt Freitag, den 15.1. um 9 Uhr", "Handwerker von 8 bis 12 Uhr", "Miete jeden Monat zum 1.")) {
+            val plain = Draft(text).withoutSchedule(now).read(now)
+            assertEquals(Schedule(), plain.schedule)
+            assertEquals(text, plain.title)
+        }
     }
 
     @Test

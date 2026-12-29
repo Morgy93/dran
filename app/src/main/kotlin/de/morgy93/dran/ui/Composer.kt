@@ -160,6 +160,7 @@ fun Composer(
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
             .background(paper)
+            .catchTaps()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
             .padding(top = 22.dp, bottom = 12.dp),
     ) {

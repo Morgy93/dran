@@ -7,7 +7,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -50,15 +49,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -67,6 +73,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import de.morgy93.dran.data.Section
 import de.morgy93.dran.data.Task
@@ -77,6 +85,7 @@ import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 private sealed interface Line {
     val key: String
@@ -173,7 +182,7 @@ fun HomeScreen(
     CloseWithKeyboard(composing && !picking && composer.field.text.isEmpty()) { composing = false }
 
     Box(Modifier.fillMaxSize()) {
-        val top by remember { derivedStateOf { lines.sectionAt(list) } }
+        val top by remember(lines) { derivedStateOf { lines.sectionAt(list) } }
         LazyColumn(
             state = list,
             contentPadding = PaddingValues(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 104.dp),
@@ -195,43 +204,41 @@ fun HomeScreen(
 
                     is Line.Entry -> ReorderableItem(reorder, line.key) { isDragging ->
                         val closed = closing[line.task.id]
-                        AnimatedVisibility(
-                            visible = closed?.folding != true,
-                            exit = shrinkVertically(tween(260)) + fadeOut(tween(160)),
-                        ) {
-                            val lift by animateFloatAsState(if (isDragging) 1.03f else 1f, label = "lift")
-                            SwipeBox(
-                                sheet = colors[line.section],
-                                right = Icons.Check,
-                                left = Icons.Clock,
-                                onRight = { tick(line.task) },
-                                onLeft = { postponing = line.task },
-                                enabled = closed == null && dragged == null,
-                                modifier = Modifier
-                                    .besideCutout()
-                                    .graphicsLayer { scaleX = lift; scaleY = lift }
-                                    .clickable(role = Role.Button) { openId = line.task.id }
-                                    .longPressDraggableHandle(
-                                        onDragStarted = {
-                                            dragged = settled
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        },
-                                        onDragStopped = {
-                                            haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
-                                            drop(line.task.id)
-                                        },
-                                    )
-                                    .semantics {
-                                        customActions = listOf(
-                                            CustomAccessibilityAction("Erledigt") { tick(line.task); true },
-                                            CustomAccessibilityAction("Verschieben") { postponing = line.task; true },
-                                        )
+                        val folding = closed?.folding == true
+                        val fold = animateFloatAsState(if (folding) 1f else 0f, tween(260), label = "fold")
+                        val lift = animateFloatAsState(if (isDragging) 1f else 0f, label = "lift")
+                        SwipeBox(
+                            sheet = colors[line.section],
+                            right = Icons.Check,
+                            left = Icons.Clock,
+                            onRight = { tick(line.task) },
+                            onLeft = { postponing = line.task },
+                            enabled = closed == null && dragged == null,
+                            modifier = Modifier
+                                .folded(folding) { fold.value }
+                                .besideCutout()
+                                .lifted(colors[line.section].paper) { lift.value }
+                                .clickable(role = Role.Button) { openId = line.task.id }
+                                .longPressDraggableHandle(
+                                    onDragStarted = {
+                                        dragged = settled
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                     },
-                            ) {
-                                TaskRow(line.task, line.section, today, ticked = closed != null, onTick = {
-                                    if (closed == null) tick(line.task) else { closing.remove(line.task.id); desk.undo() }
-                                })
-                            }
+                                    onDragStopped = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                                        drop(line.task.id)
+                                    },
+                                )
+                                .semantics {
+                                    customActions = listOf(
+                                        CustomAccessibilityAction("Erledigt") { tick(line.task); true },
+                                        CustomAccessibilityAction("Verschieben") { postponing = line.task; true },
+                                    )
+                                },
+                        ) {
+                            TaskRow(line.task, line.section, today, ticked = closed != null, onTick = {
+                                if (closed == null) tick(line.task) else { closing.remove(line.task.id); desk.undo() }
+                            })
                         }
                     }
 
@@ -257,7 +264,7 @@ fun HomeScreen(
         }
 
         // Unten läuft die Liste weich aus, statt hinter der Eingabe abgeschnitten zu wirken.
-        val bottom by remember { derivedStateOf { lines.lastSection(list) } }
+        val bottom by remember(lines) { derivedStateOf { lines.lastSection(list) } }
         val fade by animateColorAsState(colors[bottom].paper, label = "fade")
         Spacer(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 104.dp).drawBehind {
@@ -327,6 +334,31 @@ fun HomeScreen(
     }
     tasks.find { it.id == openId }?.let { task ->
         DetailSheet(task, today, desk, onComplete = ::tick, onDismiss = { openId = null })
+    }
+}
+
+/** Klappt die Zeile nach oben weg, sobald sie [folding] ist, [amount] von 0 bis 1. */
+private fun Modifier.folded(folding: Boolean, amount: () -> Float) = (if (folding) clipToBounds() else this).layout { measurable, constraints ->
+    val row = measurable.measure(constraints)
+    val height = (row.height * (1 - amount())).roundToInt()
+    layout(row.width, height) {
+        row.placeWithLayer(0, height - row.height) { alpha = (1 - amount() * 1.6f).coerceIn(0f, 1f) }
+    }
+}
+
+/** Beim Ziehen liegt die Zeile als eigene Karte über den anderen, [amount] von 0 bis 1. */
+private fun Modifier.lifted(paper: Color, amount: () -> Float) = graphicsLayer {
+    val up = amount()
+    scaleX = 1 + 0.02f * up
+    scaleY = scaleX
+    shadowElevation = 10.dp.toPx() * up
+    shape = Card
+    clip = up > 0f
+}.drawBehind { if (amount() > 0f) drawRect(paper) }
+
+private val Card = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = with(density) {
+        Outline.Rounded(RoundRect(10.dp.toPx(), 0f, size.width - 10.dp.toPx(), size.height, CornerRadius(18.dp.toPx())))
     }
 }
 
@@ -440,7 +472,7 @@ private fun EmptyHint(section: Section, first: Boolean, modifier: Modifier) {
     }
     BasicText(
         text,
-        style = Type.entry.copy(color = sheet.ink.copy(alpha = 0.6f)),
+        style = Type.entry.copy(color = sheet.ink.copy(alpha = 0.7f)),
         modifier = modifier.fillMaxWidth().besideCutout().padding(start = 22.dp, end = 40.dp, top = 6.dp, bottom = 16.dp),
     )
 }
@@ -479,7 +511,7 @@ private fun NoticeBar(desk: Desk, visible: Boolean, onUndo: () -> Unit) {
     AnimatedVisibility(visible && current != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().clip(CircleShape).background(colors.done.paper).padding(start = 22.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            modifier = Modifier.fillMaxWidth().shadow(10.dp, CircleShape).background(lerp(colors.done.paper, colors.done.ink, 0.08f)).catchTaps().padding(start = 22.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
         ) {
             BasicText(shown?.text.orEmpty(), style = Type.label.copy(color = colors.done.ink), modifier = Modifier.weight(1f))
             Chip("Zurück", selected = false, sheet = colors.done, icon = Icons.Undo, onClick = onUndo)

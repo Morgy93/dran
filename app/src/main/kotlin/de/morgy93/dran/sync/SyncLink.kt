@@ -16,6 +16,7 @@ import de.morgy93.dran.data.Settings
 import de.morgy93.dran.data.Stored
 import de.morgy93.dran.data.Task
 import de.morgy93.dran.dran
+import de.morgy93.dran.guarded
 import java.io.IOException
 import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
@@ -159,7 +160,11 @@ class SyncJob : JobService() {
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
-        work = dran.scope.launch { jobFinished(params, !dran.sync.run()) }
+        work = dran.scope.launch {
+            var done = false
+            guarded { done = dran.sync.run() }
+            jobFinished(params, !done)
+        }
         return true
     }
 

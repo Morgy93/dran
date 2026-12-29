@@ -3,6 +3,7 @@ package de.morgy93.dran.data
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,14 +69,18 @@ class Stored<T>(
 
     class Change<T>(val before: T, val after: T)
 
-    private suspend fun save() = writing.withLock {
-        val current = state.value
-        if (current == written) return@withLock
-        withContext(Dispatchers.IO) { write(current) }
-        written = current
+    /** Was in [state] schon gilt, kommt auch auf den Speicher, selbst wenn der Auftrag gerade abgebrochen wird. */
+    private suspend fun save() = withContext(NonCancellable + Dispatchers.IO) {
+        writing.withLock {
+            val current = state.value
+            if (current == written) return@withLock
+            write(current)
+            written = current
+        }
     }
 
-    private fun read(): T = sequenceOf(file, backup)
+    /** Fehlt [file], ging das Handy mitten in [write] aus. Dann ist [next] schon vollständig. */
+    private fun read(): T = sequenceOf(file, next, backup)
         .filter { it.exists() }
         .firstNotNullOfOrNull { source ->
             runCatching { json.decodeFromString(serializer, source.readText()) }
@@ -87,7 +92,6 @@ class Stored<T>(
     /** Erst vollständig daneben schreiben, dann tauschen. So gibt es nie eine halbe Datei. */
     private fun write(value: T) {
         file.parentFile?.mkdirs()
-        val next = File(file.path + ".neu")
         FileOutputStream(next).use {
             it.write(json.encodeToString(serializer, value).toByteArray())
             it.fd.sync()
@@ -96,6 +100,7 @@ class Stored<T>(
         Files.move(next.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
     }
 
+    private val next get() = File(file.path + ".neu")
     private val backup get() = File(file.path + ".alt")
 
     private companion object {

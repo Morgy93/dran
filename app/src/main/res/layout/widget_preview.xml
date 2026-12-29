@@ -1,135 +1,121 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_back"
-    android:backgroundTint="@color/paper_warten"
+    android:backgroundTint="@color/paper_spaeter"
     android:clipToOutline="true"
-    android:orientation="vertical"
     tools:ignore="HardcodedText">
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/paper_dran"
-        android:fontFamily="sans-serif-black"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="2dp"
-        android:text="Dran"
-        android:textColor="@color/ink"
-        android:textSize="24sp" />
-
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/paper_dran"
-        android:gravity="center_vertical"
-        android:minHeight="44dp"
-        android:paddingEnd="16dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <ImageView
-            android:layout_width="48dp"
-            android:layout_height="44dp"
-            android:contentDescription="@null"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="10dp"
-            android:src="@drawable/ic_circle"
-            android:tint="@color/ink" />
+        <LinearLayout
+            style="@style/PreviewSheet"
+            android:background="@color/paper_dran">
 
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:fontFamily="sans-serif-medium"
-            android:maxLines="1"
-            android:text="Rücksendung zur Post"
-            android:textColor="@color/ink"
-            android:textSize="16sp" />
+            <TextView
+                style="@style/PreviewHead"
+                android:text="Dran" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-black"
-            android:text="17:30"
-            android:textColor="@color/ink"
-            android:textSize="20sp" />
+            <LinearLayout style="@style/PreviewPair">
+
+                <TextView
+                    style="@style/PreviewRow"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="Rücksendung zur Post" />
+
+                <TextView
+                    style="@style/PreviewFigure"
+                    android:text="17:30" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/PreviewRow"
+                android:text="Zählerstand ablesen" />
+
+            <TextView
+                style="@style/PreviewRow"
+                android:text="Geschenk für Mama" />
+        </LinearLayout>
+
+        <LinearLayout
+            style="@style/PreviewSheet"
+            android:background="@color/paper_warten">
+
+            <TextView
+                style="@style/PreviewHead"
+                android:background="@drawable/widget_head_warten"
+                android:text="Warten" />
+
+            <LinearLayout style="@style/PreviewPair">
+
+                <TextView
+                    style="@style/PreviewRow"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="Erstattung Zalando" />
+
+                <TextView
+                    style="@style/PreviewFigure"
+                    android:text="12" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/PreviewPair">
+
+                <TextView
+                    style="@style/PreviewRow"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="Bescheid vom Finanzamt" />
+
+                <TextView
+                    style="@style/PreviewFigure"
+                    android:text="37" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            style="@style/PreviewSheet"
+            android:background="@color/paper_spaeter">
+
+            <TextView
+                style="@style/PreviewHead"
+                android:background="@drawable/widget_head_spaeter"
+                android:text="Später" />
+
+            <LinearLayout style="@style/PreviewPair">
+
+                <TextView
+                    style="@style/PreviewRow"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:text="Papiertonne rausstellen" />
+
+                <TextView
+                    style="@style/PreviewFigure"
+                    android:text="30" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/PreviewRow"
+                android:text="Keller aufräumen" />
+        </LinearLayout>
     </LinearLayout>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/paper_dran"
-        android:gravity="center_vertical"
-        android:minHeight="44dp"
-        android:paddingEnd="16dp">
-
-        <ImageView
-            android:layout_width="48dp"
-            android:layout_height="44dp"
-            android:contentDescription="@null"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="10dp"
-            android:src="@drawable/ic_circle"
-            android:tint="@color/ink" />
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:fontFamily="sans-serif-medium"
-            android:maxLines="1"
-            android:text="Zählerstand ablesen"
-            android:textColor="@color/ink"
-            android:textSize="16sp" />
-    </LinearLayout>
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/widget_head_warten"
-        android:fontFamily="sans-serif-black"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="2dp"
-        android:text="Warten"
-        android:textColor="@color/ink"
-        android:textSize="24sp" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/paper_warten"
-        android:gravity="center_vertical"
-        android:minHeight="44dp"
-        android:paddingEnd="16dp">
-
-        <ImageView
-            android:layout_width="48dp"
-            android:layout_height="44dp"
-            android:contentDescription="@null"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="10dp"
-            android:src="@drawable/ic_circle"
-            android:tint="@color/ink" />
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:fontFamily="sans-serif-medium"
-            android:maxLines="1"
-            android:text="Erstattung Zalando"
-            android:textColor="@color/ink"
-            android:textSize="16sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-black"
-            android:text="12"
-            android:textColor="@color/ink"
-            android:textSize="20sp" />
-    </LinearLayout>
-</LinearLayout>
+    <ImageView
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="8dp"
+        android:background="@drawable/widget_plus"
+        android:contentDescription="@null"
+        android:padding="12dp"
+        android:src="@drawable/ic_plus"
+        android:tint="@color/on_bar" />
+</FrameLayout>

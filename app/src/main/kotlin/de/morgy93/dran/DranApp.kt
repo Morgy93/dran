@@ -2,10 +2,12 @@ package de.morgy93.dran
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import de.morgy93.dran.data.Settings
 import de.morgy93.dran.data.Stored
 import de.morgy93.dran.data.Task
 import de.morgy93.dran.data.armed
+import de.morgy93.dran.input.parseQuick
 import de.morgy93.dran.remind.AlarmReceiver
 import de.morgy93.dran.remind.Reminders
 import de.morgy93.dran.sync.SyncJob
@@ -15,6 +17,7 @@ import de.morgy93.dran.update.UpdateJob
 import de.morgy93.dran.update.UpdateState
 import de.morgy93.dran.update.Updater
 import de.morgy93.dran.widget.BoardWidget
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +42,9 @@ class DranApp : Application() {
     lateinit var updater: Updater
         private set
 
+    /** Angefangener Text aus dem Eingabefenster. Bleibt, bis es wieder aufgeht. */
+    var unsent = ""
+
     override fun onCreate() {
         super.onCreate()
         settings = store("einstellungen", Settings.serializer(), Settings())
@@ -54,22 +60,24 @@ class DranApp : Application() {
             settings.ready()
             tasks.ready()
             combine(tasks.flow, settings.flow) { list, _ -> list }.collect { list ->
-                reminders.refresh(list)
-                BoardWidget.refresh(this@DranApp, list)
-                sync.onTasksChanged(list)
+                guarded { reminders.refresh(list) }
+                guarded { BoardWidget.refresh(this@DranApp, list) }
+                guarded { sync.onTasksChanged(list) }
             }
         }
+        // Die Suchmuster der Eingabe entstehen beim ersten Lesen. Das soll nicht erst beim Öffnen der Eingabe passieren.
+        scope.launch { guarded { parseQuick("Warte auf Antwort bis Freitag", LocalDateTime.now()) } }
         scope.launch {
-            AlarmReceiver.wakeAtMidnight(this@DranApp)
-            UpdateJob.daily(this@DranApp)
-            if (settings.ready().textFile != null) SyncJob.regularly(this@DranApp)
+            guarded { AlarmReceiver.wakeAtMidnight(this@DranApp) }
+            guarded { UpdateJob.daily(this@DranApp) }
+            guarded { if (settings.ready().textFile != null) SyncJob.regularly(this@DranApp) }
         }
     }
 
     /** Beim Öffnen der App: Änderungen vom Rechner holen und nach einer neuen Version sehen. */
     fun onOpened() {
-        scope.launch { sync.refresh() }
-        scope.launch { updater.checkQuietly() }
+        scope.launch { guarded { sync.refresh() } }
+        scope.launch { guarded { updater.checkQuietly() } }
     }
 
     private fun <T> store(name: String, serializer: KSerializer<T>, default: T, finish: (T, T) -> T = { _, after -> after }) =
@@ -77,3 +85,14 @@ class DranApp : Application() {
 }
 
 val Context.dran get() = applicationContext as DranApp
+
+/** Für Nebensachen. Ein Fehler dort darf nie die App mitreißen, sonst käme auch das Update nicht mehr an, das ihn behebt. */
+inline fun guarded(work: () -> Unit) {
+    try {
+        work()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("Dran", "Fehler im Hintergrund", e)
+    }
+}

@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -37,6 +38,9 @@ import androidx.compose.ui.unit.dp
 /** Hält Inhalt im Querformat von Kamera und Systemleisten fern. */
 @Composable
 fun Modifier.besideCutout(): Modifier = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+
+/** Leere Stellen lassen Tipps sonst durch, und die landen bei dem, was darunter liegt. */
+fun Modifier.catchTaps(): Modifier = pointerInput(Unit) {}
 
 @Composable
 fun Symbol(icon: ImageVector, color: Color, modifier: Modifier = Modifier, size: Dp = 24.dp) {

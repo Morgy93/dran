@@ -1,5 +1,6 @@
 package de.morgy93.dran
 
+import de.morgy93.dran.data.Repeat
 import de.morgy93.dran.data.RepeatUnit
 import de.morgy93.dran.data.Section
 import de.morgy93.dran.data.Section.DRAN
@@ -50,11 +51,25 @@ class QuickParserTest {
     }
 
     @Test
+    fun `die Beispiele aus der README`() {
+        check("Milch kaufen", "Milch kaufen", DRAN)
+        check("Zahnarzt morgen um 9", "Zahnarzt", SPAETER, "30.12.2026", "09:00")
+        val bin = check("Müll raus jeden Dienstag um 19 Uhr", "Müll raus", DRAN, "29.12.2026", "19:00")
+        assertEquals(RepeatUnit.WEEK, bin.repeat?.unit)
+        check("Warte auf Erstattung, nachhaken in 2 Wochen", "Erstattung", WARTEN, "12.1.2027")
+        assertEquals(LocalDate.of(2026, 12, 12), check("Warte auf Geld seit 12.12.", "Geld", WARTEN).since)
+        check("Irgendwann Keller aufräumen", "Keller aufräumen", SPAETER)
+    }
+
+    @Test
     fun `warten auf wird erkannt`() {
         check("Warte auf Erstattung Zalando", "Erstattung Zalando", WARTEN)
         check("ich warte noch auf die Rücksendung", "Die Rücksendung", WARTEN)
         check("Warten auf Schreiben vom Finanzamt", "Schreiben vom Finanzamt", WARTEN)
         check("Auf Rücksendung von DHL warten", "Rücksendung von DHL", WARTEN)
+        check("Noch warten auf Paket", "Paket", WARTEN)
+        check("Ich erwarte noch Geld von Klaus", "Geld von Klaus", WARTEN)
+        check("Warteliste prüfen", "Warteliste prüfen", DRAN)
         check("warte bis Freitag auf Antwort", "Antwort", WARTEN, "1.1.2027")
         check("Warte auf Erstattung, nachhaken in 2 Wochen", "Erstattung", WARTEN, "12.1.2027")
         check("Warte auf Paket, nachfragen am 5.1.", "Paket", WARTEN, "5.1.2027")
@@ -86,6 +101,9 @@ class QuickParserTest {
         check("Übermorgen Zahnarzt", "Zahnarzt", SPAETER, "31.12.2026")
         check("heute Abend Pizza", "Pizza", DRAN, "29.12.2026", "19:00")
         check("Einkaufen am Wochenende", "Einkaufen", SPAETER, "2.1.2027")
+        check("heute noch zur Post", "Zur Post", DRAN, "29.12.2026")
+        check("heute oder morgen Klaus anrufen", "Klaus anrufen", DRAN, "29.12.2026")
+        check("morgen oder Freitag Klaus anrufen", "Klaus anrufen", SPAETER, "30.12.2026")
     }
 
     @Test
@@ -98,6 +116,32 @@ class QuickParserTest {
         check("nächste Woche Donnerstag Friseur", "Friseur", SPAETER, "7.1.2027")
         check("Bericht bis Do.", "Bericht", DRAN, "31.12.2026")
         check("Treffen am Sa", "Treffen", SPAETER, "2.1.2027")
+        check("Mo 10 Uhr Friseur", "Friseur", SPAETER, "4.1.2027", "10:00")
+        check("Fr. 18:30 Kino", "Kino", SPAETER, "1.1.2027", "18:30")
+        check("Kino So 20 Uhr", "Kino", SPAETER, "3.1.2027", "20:00")
+        check("Mach das so um 18 Uhr", "Mach das so", DRAN, "29.12.2026", "18:00")
+    }
+
+    @Test
+    fun `Wochentag und Datum sind eine Angabe`() {
+        check("Freitag, den 15.1. um 9 Uhr Zahnarzt", "Zahnarzt", SPAETER, "15.1.2027", "09:00")
+        check("Zahnarzt Freitag 15.1. 9:00", "Zahnarzt", SPAETER, "15.1.2027", "09:00")
+        check("Ihr Termin am Freitag, 15.01.2027 um 9:00 Uhr", "Ihr Termin", SPAETER, "15.1.2027", "09:00")
+        check("Zahnarzt am Freitag, dem 15. Januar um 9 Uhr", "Zahnarzt", SPAETER, "15.1.2027", "09:00")
+        check("Elternabend Di. 12.1. 19 Uhr", "Elternabend", SPAETER, "12.1.2027", "19:00")
+        assertTrue(check("Rückgabe bis Freitag, den 15.1.", "Rückgabe", DRAN, "15.1.2027").deadline)
+    }
+
+    @Test
+    fun `was nach Termin klingt, kann auch zur Sache gehören`() {
+        for (text in listOf(
+            "Rechnung vom 3.12. bezahlen", "Rechnung 15.11.2026 bezahlen", "Brief vom 3. Dezember beantworten", "Geschenk für den 15.1. besorgen",
+            "Bericht vor Freitag schicken", "Bericht vor dem 15.1. schicken", "Fotos vom Urlaub im Juli 2025 sortieren",
+            "Urlaub vom 3.5. bis 17.5. eintragen", "Urlaub 3.5. - 17.5.27 eintragen", "Urlaub 3.–17. Mai eintragen",
+            "Ferien vom 1. bis 15. August buchen", "Berlin von Freitag bis Sonntag", "Lüften Montag bis Freitag",
+            "Müll am 1. und 15. jeden Monats", "Reifen wechseln im Oktober und April", "Am 2. Weihnachtstag zu Oma", "Am 2. Tag Verband wechseln", "Zum 3. Mal nachfragen", "Frau Freitag anrufen",
+            "Um 2 Kilo abnehmen", "Um 5 Punkte verbessern", "Preis um 8.50 Euro senken",
+        )) check(text, text, DRAN)
     }
 
     @Test
@@ -118,6 +162,14 @@ class QuickParserTest {
         check("Ofen aus in 20 Minuten", "Ofen aus", DRAN, "29.12.2026", "14:20")
         check("in einer halben Stunde Wäsche", "Wäsche", DRAN, "29.12.2026", "14:30")
         check("in 12 Stunden Tablette", "Tablette", SPAETER, "30.12.2026", "02:00")
+        check("in einer Viertelstunde Pizza", "Pizza", DRAN, "29.12.2026", "14:15")
+        check("in einer Dreiviertelstunde Pizza", "Pizza", DRAN, "29.12.2026", "14:45")
+        check("in anderthalb Stunden Kuchen", "Kuchen", DRAN, "29.12.2026", "15:30")
+        check("heute in 14 Tagen Rückruf", "Rückruf", SPAETER, "12.1.2027")
+        check("morgen in einer Woche Rückruf", "Rückruf", SPAETER, "6.1.2027")
+        check("Freitag in einer Woche Zahnarzt", "Zahnarzt", SPAETER, "8.1.2027")
+        check("ab nächster Woche Sport", "Sport", SPAETER, "4.1.2027")
+        check("in der nächsten Woche Sport", "Sport", SPAETER, "4.1.2027")
     }
 
     @Test
@@ -131,6 +183,9 @@ class QuickParserTest {
         check("Urlaub planen Mitte Februar", "Urlaub planen", SPAETER, "15.2.2027")
         check("Miete am 3.", "Miete", SPAETER, "3.1.2027")
         check("Ablesen Ende des Monats", "Ablesen", SPAETER, "31.12.2026")
+        check("Miete Anfang des Monats", "Miete", SPAETER, "1.1.2027")
+        check("Miete Mitte nächsten Monats", "Miete", SPAETER, "15.1.2027")
+        check("Kündigen bis Ende nächsten Monats", "Kündigen", DRAN, "31.1.2027")
         check("Kochen am 31.2.", "Kochen am 31.2.", DRAN)
         check("Schalttag 29.2.", "Schalttag", SPAETER, "29.2.2028")
         check("Umzug nächsten Monat", "Umzug", SPAETER, "1.1.2027")
@@ -143,6 +198,14 @@ class QuickParserTest {
         check("Anruf 18 Uhr 30", "Anruf", DRAN, "29.12.2026", "18:30")
         check("Anruf 18.30 Uhr", "Anruf", DRAN, "29.12.2026", "18:30")
         check("Anruf 9:15", "Anruf", SPAETER, "30.12.2026", "09:15")
+        check("Kino um 20.15", "Kino", DRAN, "29.12.2026", "20:15")
+        check("am Abend einkaufen", "Einkaufen", DRAN, "29.12.2026", "19:00")
+        check("morgen am Nachmittag einkaufen", "Einkaufen", SPAETER, "30.12.2026", "15:00")
+        check("heute um 24 Uhr Feuerwerk", "Feuerwerk", SPAETER, "30.12.2026", "00:00")
+        check("um 0 Uhr Feuerwerk", "Feuerwerk", SPAETER, "30.12.2026", "00:00")
+        check("heute Nacht um 2 Uhr Neustart", "Neustart", SPAETER, "30.12.2026", "02:00")
+        check("um 5 vor 8 los", "Los", DRAN, "29.12.2026", "19:55")
+        check("morgen um zehn nach halb neun Bus", "Bus", SPAETER, "30.12.2026", "08:40")
         check("morgen um acht Müll", "Müll", SPAETER, "30.12.2026", "08:00")
         check("morgen um 8 Uhr abends Müll", "Müll", SPAETER, "30.12.2026", "20:00")
         check("heute Abend um 8 Film", "Film", DRAN, "29.12.2026", "20:00")
@@ -151,6 +214,16 @@ class QuickParserTest {
         check("Freitag gegen elf Brunch", "Brunch", SPAETER, "1.1.2027", "11:00")
         check("um drei Uhr Zahnarzt", "Zahnarzt", DRAN, "29.12.2026", "15:00")
         check("morgen mittags essen", "Essen", SPAETER, "30.12.2026", "12:00")
+    }
+
+    @Test
+    fun `von bis fängt beim ersten an und bleibt im Text`() {
+        check("Handwerker morgen zwischen 8 und 12 Uhr", "Handwerker zwischen 8 und 12 Uhr", SPAETER, "30.12.2026", "08:00")
+        check("Schicht von 8 bis 16 Uhr", "Schicht von 8 bis 16 Uhr", SPAETER, "30.12.2026", "08:00")
+        check("Handwerker zwischen 9 und 12 Uhr", "Handwerker zwischen 9 und 12 Uhr", SPAETER, "30.12.2026", "09:00")
+        check("Kaffee von 3 bis 5 Uhr", "Kaffee von 3 bis 5 Uhr", DRAN, "29.12.2026", "15:00")
+        check("Training 18:00 - 19:30 Uhr", "Training 18:00 - 19:30 Uhr", DRAN, "29.12.2026", "18:00")
+        check("Fr 18:00–19:30 Training", "18:00–19:30 Training", SPAETER, "1.1.2027", "18:00")
     }
 
     @Test
@@ -170,9 +243,80 @@ class QuickParserTest {
     }
 
     @Test
+    fun `jeden Monat an einem festen Tag`() {
+        for (text in listOf(
+            "am 1. jeden Monats", "am 1. eines jeden Monats", "jeden 1. im Monat", "jeden 1.", "jeden Ersten", "immer am 1.", "jeden Monat zum 1.",
+        )) {
+            val rent = check("Miete $text", "Miete", SPAETER, "1.1.2027")
+            assertEquals(Repeat(1, RepeatUnit.MONTH, LocalDate.of(2027, 1, 1)), rent.repeat)
+        }
+        // Heute ist der 29.
+        check("Ablesen jeden 29.", "Ablesen", DRAN, "29.12.2026")
+        assertEquals(LocalDate.of(2027, 1, 29), check("Ablesen jeden 29. um 9 Uhr", "Ablesen", SPAETER, "29.1.2027", "09:00").repeat?.anchor)
+    }
+
+    @Test
+    fun `seltenere Wiederholungen`() {
+        fun repeats(text: String, title: String, date: String, every: Int, unit: RepeatUnit) {
+            val parsed = check(text, title, if (date == "29.12.2026") DRAN else SPAETER, date)
+            assertEquals("Wiederholung von „$text“", Repeat(every, unit, parsed.date!!), parsed.repeat)
+        }
+        repeats("Papiertonne alle zwei Wochen dienstags", "Papiertonne", "29.12.2026", 2, RepeatUnit.WEEK)
+        repeats("Papiertonne alle zwei Wochen am Mittwoch", "Papiertonne", "30.12.2026", 2, RepeatUnit.WEEK)
+        repeats("Papiertonne jede Woche Dienstag", "Papiertonne", "29.12.2026", 1, RepeatUnit.WEEK)
+        repeats("Papiertonne jede zweite Woche", "Papiertonne", "29.12.2026", 2, RepeatUnit.WEEK)
+        repeats("Aufräumen jedes Wochenende", "Aufräumen", "2.1.2027", 1, RepeatUnit.WEEK)
+        repeats("Blumen gießen jeden zweiten Tag", "Blumen gießen", "29.12.2026", 2, RepeatUnit.DAY)
+        repeats("Heizung vierteljährlich ablesen", "Heizung ablesen", "29.12.2026", 3, RepeatUnit.MONTH)
+        repeats("Zahnarzt halbjährlich", "Zahnarzt", "29.12.2026", 6, RepeatUnit.MONTH)
+        repeats("Zahnarzt alle halbe Jahre ab März", "Zahnarzt", "1.3.2027", 6, RepeatUnit.MONTH)
+    }
+
+    @Test
+    fun `was sich so nicht wiederholen lässt, bleibt stehen`() {
+        for (text in listOf(
+            "Chor jeden ersten Montag im Monat", "Chor jeden 2. Montag im Monat", "Chor am letzten Freitag im Januar",
+            "Yoga montags und mittwochs", "Yoga Montag und Mittwoch", "Yoga jeden Montag, Mittwoch und Freitag",
+        )) check(text, text, DRAN)
+    }
+
+    @Test
+    fun `eine Wiederholung fängt an, sobald es passt`() {
+        // Heute ist Dienstag, 14 Uhr.
+        check("Müll raus jeden Dienstag", "Müll raus", DRAN, "29.12.2026")
+        check("Müll raus dienstags um 18 Uhr", "Müll raus", DRAN, "29.12.2026", "18:00")
+        check("Müll raus jeden Dienstagabend", "Müll raus", DRAN, "29.12.2026", "19:00")
+        // Für heute schon vorbei. Aus „8 Uhr“ darf deshalb nicht 20 Uhr werden.
+        check("Müll raus jeden Dienstag um 9 Uhr", "Müll raus", SPAETER, "5.1.2027", "09:00")
+        check("Müll raus jeden zweiten Dienstag um 9 Uhr", "Müll raus", SPAETER, "5.1.2027", "09:00")
+        for (text in listOf("jeden Tag um 8 Uhr", "täglich um 8", "jeden Morgen", "jeden Morgen um acht")) {
+            val daily = check("Tabletten $text", "Tabletten", SPAETER, "30.12.2026", "08:00")
+            assertEquals(LocalDate.of(2026, 12, 30), daily.repeat?.anchor)
+        }
+        check("Tabletten jeden Abend um 8", "Tabletten", DRAN, "29.12.2026", "20:00")
+        check("Lüften alle 3 Tage um 7 Uhr", "Lüften", SPAETER, "30.12.2026", "07:00")
+    }
+
+    @Test
+    fun `eine Wiederholung mit Datum fängt dort an`() {
+        val course = check("Kurs jeden Dienstag ab 10.1. um 18 Uhr", "Kurs", SPAETER, "12.1.2027", "18:00")
+        assertEquals(LocalDate.of(2027, 1, 12), course.repeat?.anchor)
+        // Ohne „ab“ zählt genau dieser Tag, etwa wenn ein einzelner Termin verschoben ist.
+        val moved = check("Müll raus 30.12.2026 19:00, jeden Dienstag", "Müll raus", SPAETER, "30.12.2026", "19:00")
+        assertEquals(LocalDate.of(2026, 12, 29), moved.repeat?.anchor)
+        check("Müll raus 29.12.2026 9:00, jeden Tag", "Müll raus", DRAN, "29.12.2026", "09:00")
+        // Überfälliges aus der Textdatei behält seinen Tag.
+        val late = parseQuick("Müll raus 22.12.2026 9:00, jeden Dienstag", now, past = true)
+        assertEquals(LocalDateTime.of(2026, 12, 22, 9, 0), late.date?.atTime(late.time))
+        assertEquals(LocalDate.of(2026, 12, 22), late.repeat?.anchor)
+    }
+
+    @Test
     fun `diktierte Bitten`() {
         check("Erinnere mich morgen um acht daran, den Müll rauszubringen", "Den Müll rauszubringen", SPAETER, "30.12.2026", "08:00")
         check("Erinner mich an Zahnarzt am Freitag", "Zahnarzt", SPAETER, "1.1.2027")
+        check("Erinner mich dran morgen Klaus anzurufen", "Klaus anzurufen", SPAETER, "30.12.2026")
+        check("Erinnere mich daran, dass ich morgen Klaus anrufe", "Klaus anrufe", SPAETER, "30.12.2026")
     }
 
     @Test

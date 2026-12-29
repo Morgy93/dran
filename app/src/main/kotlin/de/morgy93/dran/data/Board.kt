@@ -43,7 +43,7 @@ private val spaeterOrder = compareBy<Task> { it.date == null }
 
 private fun Task.dateTime(): LocalDateTime = date?.atTime(time ?: LocalTime.MIN) ?: LocalDateTime.MIN
 
-// Änderungen an der Liste. Alles reine Funktionen, gespeichert wird im TaskStore.
+// Änderungen an der Liste. Alles reine Funktionen, gespeichert wird über Stored.
 
 fun List<Task>.add(task: Task): List<Task> = this + task.copy(rank = firstRank())
 

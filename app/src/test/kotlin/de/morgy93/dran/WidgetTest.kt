@@ -1,6 +1,7 @@
 package de.morgy93.dran
 
 import android.appwidget.AppWidgetHostView
+import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.view.View.MeasureSpec.EXACTLY
@@ -8,9 +9,9 @@ import android.view.View.MeasureSpec.makeMeasureSpec
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RemoteViews
 import androidx.activity.ComponentActivity
 import com.github.takahirom.roborazzi.captureRoboImage
-import de.morgy93.dran.data.Task
 import de.morgy93.dran.widget.BoardWidget
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,12 +21,12 @@ import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
 class WidgetTest {
-    private fun shoot(name: String, tasks: List<Task>, night: Boolean = false, height: Int = 420) {
+    private fun shoot(name: String, night: Boolean = false, height: Int = 420, views: (Context) -> RemoteViews) {
         if (night) RuntimeEnvironment.setQualifiers("+night")
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val density = activity.resources.displayMetrics.density
         val host = AppWidgetHostView(activity)
-        host.addView(BoardWidget.views(activity, tasks, Samples.today).apply(activity, host))
+        host.addView(views(activity).apply(activity, host))
         val frame = FrameLayout(activity).apply { setBackgroundColor(Color.GRAY); addView(host) }
         activity.setContentView(frame)
         val w = (370 * density).toInt()
@@ -36,13 +37,19 @@ class WidgetTest {
     }
 
     @Test
-    fun light() = shoot("widget", Samples.tasks)
+    fun light() = shoot("widget") { BoardWidget.views(it, Samples.tasks, Samples.today) }
 
     @Test
-    fun dark() = shoot("widget-dark", Samples.tasks, night = true)
+    fun dark() = shoot("widget-dark", night = true) { BoardWidget.views(it, Samples.tasks, Samples.today) }
 
     @Test
-    fun small() = shoot("widget-klein", Samples.tasks.takeLast(4), height = 200)
+    fun small() = shoot("widget-klein", height = 200) { BoardWidget.views(it, Samples.tasks.takeLast(4), Samples.today) }
+
+    @Test
+    fun dateFirst() = shoot("widget-datum") { BoardWidget.views(it, Samples.tasks.drop(3), Samples.today) }
+
+    @Test
+    fun preview() = shoot("widget-vorschau") { RemoteViews(it.packageName, R.layout.widget_preview) }
 
     @Test
     fun icon() {

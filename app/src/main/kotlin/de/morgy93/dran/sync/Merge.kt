@@ -85,7 +85,7 @@ private fun FileLine.read(now: LocalDateTime): Content {
     if (match != null) {
         val (title, inside) = match.destructured
         // „Warte auf“ davor, damit auch „seit …“ als Angabe zählt.
-        val parsed = parseQuick("Warte auf " + inside.replace(WEEKDAY, ""), now)
+        val parsed = parseQuick("Warte auf " + inside.replace(WEEKDAY, ""), now, past = true)
         val understood = parsed.title.replace("nachhaken", "").all { !it.isLetterOrDigit() } || parsed.title.startsWith("Warte auf")
         if (understood && parsed.marks.size > 1) {
             return Content(title, Schedule(parsed.date, parsed.time, parsed.repeat), parsed.since)

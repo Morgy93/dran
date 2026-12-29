@@ -20,21 +20,14 @@ import de.morgy93.dran.data.Task
 import de.morgy93.dran.data.details
 import de.morgy93.dran.data.figure
 import de.morgy93.dran.data.toBoard
-import de.morgy93.dran.dran
+import de.morgy93.dran.remind.async
 import de.morgy93.dran.ui.label
 import java.time.LocalDate
 import kotlin.math.ceil
-import kotlinx.coroutines.launch
 
 /** Die Liste auf dem Startbildschirm, mit denselben Bögen wie in der App. */
 class BoardWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val pending = goAsync()
-        context.dran.scope.launch {
-            refresh(context, context.dran.tasks.ready())
-            pending.finish()
-        }
-    }
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = async(context) { refresh(this, tasks.ready()) }
 
     companion object {
         /** Mehr passt nicht sinnvoll auf einen Startbildschirm und hält die Übergabe klein. */

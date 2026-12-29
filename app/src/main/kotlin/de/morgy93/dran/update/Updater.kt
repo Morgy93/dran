@@ -26,6 +26,7 @@ import de.morgy93.dran.data.DateTimeSerializer
 import de.morgy93.dran.data.Settings
 import de.morgy93.dran.data.Stored
 import de.morgy93.dran.dran
+import de.morgy93.dran.guarded
 import de.morgy93.dran.remind.async
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -304,7 +305,7 @@ class UpdateJob : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         work = dran.scope.launch {
-            dran.updater.checkQuietly()
+            guarded { dran.updater.checkQuietly() }
             jobFinished(params, false)
         }
         return true

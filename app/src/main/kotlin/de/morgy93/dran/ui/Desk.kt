@@ -77,8 +77,6 @@ class Desk(
 
     fun remove(task: Task) = change({ "Gelöscht" }) { it.remove(task.id) }
 
-    fun clearDone() = change({ "Erledigtes gelöscht" }) { list -> list.filterNot { it.isDone } }
-
     fun arrange(id: String, section: Section, ids: List<String>, then: () -> Unit) {
         val today: LocalDate = now().toLocalDate()
         scope.launch {

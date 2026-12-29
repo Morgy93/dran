@@ -7,6 +7,7 @@ import de.morgy93.dran.data.Task
 import de.morgy93.dran.data.add
 import de.morgy93.dran.data.edit
 import de.morgy93.dran.data.remove
+import de.morgy93.dran.data.shortName
 import de.morgy93.dran.data.toBoard
 import de.morgy93.dran.sync.FileLine
 import de.morgy93.dran.sync.mergeFile
@@ -171,6 +172,20 @@ class SyncTest {
         assertEquals("Buch oder Theaterkarten?", list.titled("Geschenk für Mama überlegen").note)
         // Noch einmal verbunden kommt nichts doppelt dazu.
         assertEquals(list, mergeFile(list, null, parseFile(text), now).first)
+    }
+
+    @Test
+    fun `eine Wiederholung behält ihren Termin`() {
+        val bin = Task(id = "müll", title = "Müll raus", since = today, date = today, time = LocalTime.of(9, 0), repeat = Repeat(1, RepeatUnit.WEEK, today))
+        val lines = listOf(bin).toFileLines(today)
+        val file = render(lines, 1, now)
+        assertTrue(file, "Müll raus (${today.dayOfWeek.shortName} 29.12.2026 9:00, jeden Dienstag)" in file)
+        // Neues Handy
+        val new = mergeFile(emptyList(), null, parseFile(file), now).first.single()
+        assertEquals(bin.copy(id = new.id, rank = new.rank), new)
+        // Am Rechner nur die Uhrzeit geändert
+        val later = mergeFile(listOf(bin), lines, parseFile(file.replace(" 9:00, jeden", " 18:00, jeden")), now).first.single()
+        assertEquals(bin.copy(time = LocalTime.of(18, 0)), later)
     }
 
     @Test

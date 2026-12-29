@@ -1,3 +1,6 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
-    <solid android:color="@color/bar" />
-</shape>
+<!-- Der Rand gehört zur Tippfläche, zu sehen ist nur der Kreis. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="4dp">
+    <shape android:shape="oval">
+        <solid android:color="@color/bar" />
+    </shape>
+</inset>

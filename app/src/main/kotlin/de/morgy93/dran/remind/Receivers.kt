@@ -12,6 +12,7 @@ import de.morgy93.dran.data.complete
 import de.morgy93.dran.data.edit
 import de.morgy93.dran.data.postponedTo
 import de.morgy93.dran.dran
+import de.morgy93.dran.guarded
 import de.morgy93.dran.widget.BoardWidget
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -86,7 +87,7 @@ internal fun BroadcastReceiver.async(context: Context, work: suspend DranApp.() 
     val pending = goAsync()
     app.scope.launch {
         try {
-            app.work()
+            guarded { app.work() }
         } finally {
             pending.finish()
         }

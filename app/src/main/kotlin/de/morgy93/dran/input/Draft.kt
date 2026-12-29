@@ -37,10 +37,12 @@ data class Draft(
     }
 
     /** Nimmt den erkannten oder gewählten Termin wieder heraus. */
-    fun withoutSchedule(now: LocalDateTime): Draft = copy(
-        chosenSchedule = null,
-        ignore = ignore + read(now).marks.filter { it.kind == Mark.Kind.WHEN }.map { it.text.lowercase() },
-    )
+    fun withoutSchedule(now: LocalDateTime): Draft {
+        val draft = copy(chosenSchedule = null)
+        val found = draft.read(now).marks.filter { it.kind == Mark.Kind.WHEN }.map { it.text.lowercase() }
+        // In „Freitag, den 15.1.“ steckt danach immer noch ein Freitag.
+        return if (found.isEmpty()) draft else draft.copy(ignore = ignore + found).withoutSchedule(now)
+    }
 
     /** Alle Einträge aus dem Text, bei mehreren Zeilen einer je Zeile. */
     fun tasks(now: LocalDateTime): List<Task> {

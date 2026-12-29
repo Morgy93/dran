@@ -8,6 +8,7 @@ import de.morgy93.dran.data.Task
 import de.morgy93.dran.data.add
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -65,6 +66,15 @@ class StoredTest {
     }
 
     @Test
+    fun `ein abgebrochener Auftrag wird trotzdem gespeichert`() = runBlocking {
+        val store = open()
+        // Der Abbruch kommt genau zwischen Ändern und Speichern.
+        launch { store.update { cancel(); listOf(full) } }.join()
+        assertEquals(listOf(full), store.value)
+        assertEquals(listOf(full), stored())
+    }
+
+    @Test
     fun `eine kaputte Datei fällt auf die vorige zurück und bleibt als Kopie liegen`() = runBlocking {
         val store = open()
         store.update { listOf(full) }
@@ -72,6 +82,16 @@ class StoredTest {
         file.writeText("[{\"id\"")
         assertEquals(listOf(full), stored())
         assertTrue(File(file.path + ".defekt").exists())
+    }
+
+    @Test
+    fun `geht das Handy mitten im Tauschen aus, gilt der neue Stand`() = runBlocking {
+        val store = open()
+        store.update { listOf(full) }
+        store.update { it.add(Task(id = "neu", title = "neu", since = today)) }
+        // So liegt es da, wenn der letzte Schritt fehlt: neuer Stand fertig, alter schon beiseite.
+        file.renameTo(File(file.path + ".neu"))
+        assertEquals(setOf("abc", "neu"), stored().map { it.id }.toSet())
     }
 
     @Test
