@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -37,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -54,10 +56,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import de.morgy93.dran.data.Section
+import de.morgy93.dran.data.Stored
 import de.morgy93.dran.data.Task
 import de.morgy93.dran.data.clock
 import de.morgy93.dran.data.near
 import de.morgy93.dran.data.text
+import de.morgy93.dran.guarded
 import de.morgy93.dran.input.Draft
 import de.morgy93.dran.input.Schedule
 import de.morgy93.dran.input.Shared
@@ -113,6 +117,18 @@ class ComposerState(val field: TextFieldState, section: Section?, private val cl
 fun rememberComposerState(clock: () -> LocalDateTime, shared: Shared = Shared(""), section: Section? = null): ComposerState {
     val field = rememberTextFieldState(shared.text)
     return remember(field) { ComposerState(field, section, clock).apply { link = shared.link } }
+}
+
+/** Merkt sich Angefangenes laufend. So übersteht es auch ein Update und das Wegwischen der App. */
+@Composable
+fun KeepUnsent(composer: ComposerState, unsent: Stored<String>) {
+    LaunchedEffect(composer, unsent) {
+        val before = unsent.ready()
+        if (composer.field.text.isEmpty()) composer.field.setTextAndPlaceCursorAtEnd(before)
+        snapshotFlow { composer.field.text.toString() }.collect { text ->
+            guarded { unsent.update { text } }
+        }
+    }
 }
 
 private val examples = listOf(

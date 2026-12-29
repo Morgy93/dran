@@ -875,7 +875,15 @@ def update():
         forget_check()
         before = version()
         sh(f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
+        add("Bleibt erhalten")
         launch()
+        tap(text="Was steht an?")
+        until("Tastatur offen", keyboard_shown)
+        sh("input text 'Halber%sSatz'")
+        back()
+        until("Tastatur zu", lambda: not keyboard_shown())
+        back()
+        wait(text="Halber Satz …")
         tap(desc="Einstellungen")
         for _ in range(4):
             if find(part="ist geladen und wird eingespielt"):
@@ -889,7 +897,12 @@ def update():
         silent["at"] = time.time()
         shoot("update-still")
         launch()
-        wait(text="Dran")
+        wait(text="Bleibt erhalten")
+        tap(text="Halber Satz …")
+        wait(desc="Eintragen")
+        wait(text="Halber Satz")
+        time.sleep(1)
+        shoot("update-danach")
 
     @check("Drittes Update über den täglichen Auftrag, ohne die App zu öffnen")
     def _():

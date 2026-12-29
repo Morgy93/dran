@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import java.io.File
 import java.time.LocalDateTime
 
@@ -44,8 +45,11 @@ class DranApp : Application() {
     lateinit var updater: Updater
         private set
 
-    /** Angefangener Text aus dem Eingabefenster. Bleibt, bis es wieder aufgeht. */
-    var unsent = ""
+    /** Angefangener Text, einmal aus der App und einmal aus dem Eingabefenster über anderen Apps. */
+    lateinit var unsent: Stored<String>
+        private set
+    lateinit var unsentQuick: Stored<String>
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -53,6 +57,8 @@ class DranApp : Application() {
         tasks = store("aufgaben", ListSerializer(Task.serializer()), emptyList()) { before, after ->
             after.armed(before, LocalDateTime.now(), settings.value.morning)
         }
+        unsent = store("angefangen", String.serializer(), "")
+        unsentQuick = store("angefangen-schnell", String.serializer(), "")
         reminders = Reminders(this, tasks, settings)
         sync = SyncLink(this, tasks, settings, store("abgleich", SyncState.serializer(), SyncState()))
         updater = Updater(this, scope, settings, store("update", UpdateState.serializer(), UpdateState()))

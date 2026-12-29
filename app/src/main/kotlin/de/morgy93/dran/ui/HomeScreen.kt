@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -125,6 +126,7 @@ fun HomeScreen(
     today: LocalDate,
     desk: Desk,
     onSettings: () -> Unit,
+    composer: ComposerState = rememberComposerState(desk::now),
     /** Eintrag, der von außen aufgerufen wurde. */
     requested: String? = null,
     onRequestShown: () -> Unit = {},
@@ -134,7 +136,6 @@ fun HomeScreen(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
-    val composer = rememberComposerState(desk::now)
 
     var composing by rememberSaveable { mutableStateOf(false) }
     var showDone by rememberSaveable { mutableStateOf(false) }
@@ -288,7 +289,7 @@ fun HomeScreen(
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().besideCutout().padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
         ) {
             NoticeBar(desk, visible = !composing) { closing.clear(); desk.undo() }
-            InputPill(onClick = { composing = true })
+            InputPill(composer, onClick = { composing = true })
         }
 
         AnimatedVisibility(composing, enter = fadeIn(), exit = fadeOut()) {
@@ -492,8 +493,10 @@ private fun EmptyHint(section: Section, first: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun InputPill(onClick: () -> Unit) {
+private fun InputPill(composer: ComposerState, onClick: () -> Unit) {
     val colors = LocalColors.current
+    // Liegt noch Angefangenes in der Eingabe, steht es hier, sonst sucht man es.
+    val started by remember(composer) { derivedStateOf { composer.field.text.lineSequence().firstOrNull { it.isNotBlank() } } }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -504,7 +507,13 @@ private fun InputPill(onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick)
             .padding(start = 24.dp, end = 19.dp),
     ) {
-        BasicText("Was steht an?", style = Type.entry.copy(color = colors.onBar), modifier = Modifier.weight(1f))
+        BasicText(
+            started?.let { "${it.trim()} …" } ?: "Was steht an?",
+            style = Type.entry.copy(color = colors.onBar),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         Symbol(Icons.Plus, colors.onBar)
     }
 }

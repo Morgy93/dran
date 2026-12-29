@@ -29,7 +29,9 @@ import de.morgy93.dran.ui.Desk
 import de.morgy93.dran.ui.DranTheme
 import de.morgy93.dran.ui.HomeScreen
 import de.morgy93.dran.ui.Icons
+import de.morgy93.dran.ui.KeepUnsent
 import de.morgy93.dran.ui.LocalColors
+import de.morgy93.dran.ui.rememberComposerState
 import de.morgy93.dran.update.Updater.Step
 import java.time.Duration
 import java.time.LocalDate
@@ -56,10 +58,13 @@ class MainActivity : ComponentActivity() {
                 val today by today()
                 val loaded by produceState(dran.tasks.isReady) { dran.tasks.ready(); value = true }
                 if (!loaded) return@DranTheme
+                val composer = rememberComposerState(LocalDateTime::now)
+                KeepUnsent(composer, dran.unsent)
                 HomeScreen(
                     tasks = tasks,
                     today = today,
                     desk = desk,
+                    composer = composer,
                     onSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
                     requested = requested,
                     onRequestShown = { requested = null },

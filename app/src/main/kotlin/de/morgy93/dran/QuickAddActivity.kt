@@ -28,8 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import de.morgy93.dran.data.Section
 import de.morgy93.dran.data.Task
 import de.morgy93.dran.data.add
@@ -38,6 +36,7 @@ import de.morgy93.dran.input.readShared
 import de.morgy93.dran.ui.CloseWithKeyboard
 import de.morgy93.dran.ui.Composer
 import de.morgy93.dran.ui.DranTheme
+import de.morgy93.dran.ui.KeepUnsent
 import de.morgy93.dran.ui.LocalColors
 import de.morgy93.dran.ui.ScheduleSheet
 import de.morgy93.dran.ui.label
@@ -58,17 +57,16 @@ class QuickAddActivity : ComponentActivity() {
         val shared = (intent.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT))?.let {
             readShared(it.toString(), intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString().orEmpty())
         }
-        val start = shared ?: Shared(dran.unsent)
         val section = if (intent.action == WAITING) Section.WARTEN else null
 
         setContent {
             DranTheme {
-                val composer = rememberComposerState(LocalDateTime::now, start, section)
+                val composer = rememberComposerState(LocalDateTime::now, shared ?: Shared(""), section)
+                if (shared == null) KeepUnsent(composer, dran.unsentQuick)
                 val shown = remember { MutableTransitionState(false).apply { targetState = true } }
                 var picking by remember { mutableStateOf(false) }
                 LaunchedEffect(shown.isIdle) { if (shown.isIdle && !shown.currentState) finish() }
                 CloseWithKeyboard(!picking && composer.field.text.isEmpty()) { shown.targetState = false }
-                LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (shared == null) dran.unsent = composer.field.text.toString() }
 
                 Box(Modifier.fillMaxSize()) {
                     AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) {
