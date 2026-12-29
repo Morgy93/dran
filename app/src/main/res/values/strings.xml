@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Dran</string>
+    <string name="new_entry">Neuer Eintrag</string>
+    <string name="waiting_entry">Ich warte auf …</string>
+    <string name="add_to_dran">In Dran eintragen</string>
+    <string name="tile">Eintragen</string>
+    <string name="widget_description">Was dran ist und worauf du wartest. Mit Abhaken und Eintragen.</string>
+    <string name="tick">Abhaken</string>
+</resources>

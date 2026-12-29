@@ -1,0 +1,20 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/shortcut_plus"
+        android:shortcutId="neu"
+        android:shortcutShortLabel="@string/new_entry">
+        <intent
+            android:action="de.morgy93.dran.NEW"
+            android:targetClass="de.morgy93.dran.QuickAddActivity"
+            android:targetPackage="de.morgy93.dran" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/shortcut_waiting"
+        android:shortcutId="warten"
+        android:shortcutShortLabel="@string/waiting_entry">
+        <intent
+            android:action="de.morgy93.dran.WAITING"
+            android:targetClass="de.morgy93.dran.QuickAddActivity"
+            android:targetPackage="de.morgy93.dran" />
+    </shortcut>
+</shortcuts>

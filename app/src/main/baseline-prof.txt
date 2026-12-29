@@ -1,0 +1,3 @@
+# Die App ist klein genug, um sie bei der Installation ganz zu übersetzen. Die Bibliotheken bringen eigene Profile mit.
+HSPLde/morgy93/dran/**->**(**)**
+Lde/morgy93/dran/**;

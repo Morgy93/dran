@@ -1,0 +1,135 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_back"
+    android:backgroundTint="@color/paper_warten"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    tools:ignore="HardcodedText">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/paper_dran"
+        android:fontFamily="sans-serif-black"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="2dp"
+        android:text="Dran"
+        android:textColor="@color/ink"
+        android:textSize="24sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/paper_dran"
+        android:gravity="center_vertical"
+        android:minHeight="44dp"
+        android:paddingEnd="16dp">
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="44dp"
+            android:contentDescription="@null"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:src="@drawable/ic_circle"
+            android:tint="@color/ink" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:text="Rücksendung zur Post"
+            android:textColor="@color/ink"
+            android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-black"
+            android:text="17:30"
+            android:textColor="@color/ink"
+            android:textSize="20sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/paper_dran"
+        android:gravity="center_vertical"
+        android:minHeight="44dp"
+        android:paddingEnd="16dp">
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="44dp"
+            android:contentDescription="@null"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:src="@drawable/ic_circle"
+            android:tint="@color/ink" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:text="Zählerstand ablesen"
+            android:textColor="@color/ink"
+            android:textSize="16sp" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/widget_head_warten"
+        android:fontFamily="sans-serif-black"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="2dp"
+        android:text="Warten"
+        android:textColor="@color/ink"
+        android:textSize="24sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/paper_warten"
+        android:gravity="center_vertical"
+        android:minHeight="44dp"
+        android:paddingEnd="16dp">
+
+        <ImageView
+            android:layout_width="48dp"
+            android:layout_height="44dp"
+            android:contentDescription="@null"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:src="@drawable/ic_circle"
+            android:tint="@color/ink" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:text="Erstattung Zalando"
+            android:textColor="@color/ink"
+            android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-black"
+            android:text="12"
+            android:textColor="@color/ink"
+            android:textSize="20sp" />
+    </LinearLayout>
+</LinearLayout>

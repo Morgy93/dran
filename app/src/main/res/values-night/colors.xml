@@ -1,0 +1,15 @@
+<resources>
+    <color name="paper_dran">#332A0C</color>
+    <color name="paper_warten">#1D2547</color>
+    <color name="paper_spaeter">#182B1E</color>
+    <color name="paper_done">#1B1A17</color>
+    <color name="accent_dran">#FFD54A</color>
+    <color name="accent_warten">#B9C8FF</color>
+    <color name="accent_spaeter">#A9D8B2</color>
+    <color name="accent_done">#C9C2B0</color>
+    <color name="ink">#F6F0E0</color>
+    <color name="ink_soft">#B8F6F0E0</color>
+    <color name="alarm">#FF9C8F</color>
+    <color name="bar">#FFD54A</color>
+    <color name="on_bar">#1B1A17</color>
+</resources>

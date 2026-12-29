@@ -1,0 +1,18 @@
+<resources>
+    <!-- Je Abschnitt ein Papier und die Farbe der Überschrift darauf -->
+    <color name="paper_dran">#FFD54A</color>
+    <color name="paper_warten">#B9C8FF</color>
+    <color name="paper_spaeter">#CFE5D2</color>
+    <color name="paper_done">#F3EEE1</color>
+    <color name="accent_dran">#1B1A17</color>
+    <color name="accent_warten">#1B1A17</color>
+    <color name="accent_spaeter">#1B1A17</color>
+    <color name="accent_done">#1B1A17</color>
+    <color name="ink">#1B1A17</color>
+    <color name="ink_soft">#B81B1A17</color>
+    <color name="alarm">#A3170F</color>
+    <color name="bar">#1B1A17</color>
+    <color name="on_bar">#FFF6DC</color>
+    <color name="brand">#FFD54A</color>
+    <color name="brand_waiting">#B9C8FF</color>
+</resources>
