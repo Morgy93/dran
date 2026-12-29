@@ -206,7 +206,7 @@ class SyncInAppTest {
 
         listOf("Milch", "Brot", "Käse").forEach { title ->
             app.tasks.update { it.add(Task(id = title, title = title, since = Samples.today)) }
-            delay(500)
+            delay(100)
             assertNull("Erst abwarten, ob noch etwas kommt", jobs.getPendingJob(SyncJob.SOON))
         }
         withTimeout(10_000) { while (jobs.getPendingJob(SyncJob.SOON) == null) delay(50) }

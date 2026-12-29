@@ -7,6 +7,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.lifecycle.Lifecycle
 import de.morgy93.dran.data.Section
 import de.morgy93.dran.data.Task
 import de.morgy93.dran.data.toBoard
@@ -29,6 +32,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import java.time.LocalTime
 
 /** Was beim Tippen, Wischen und Ziehen passiert. */
@@ -182,6 +187,24 @@ class HomeTest : ScreenTest() {
         tick("Brot kaufen").performScrollTo().performClick()
         eventually("wieder offen") { !find("brot").isDone }
         assertEquals("Brot kaufen", store.value.filter { !it.isDone }.minBy { it.rank }.title)
+    }
+
+    @Test
+    fun `nach einer längeren Pause steht das Wichtigste wieder oben`() {
+        home(Samples.tasks + List(40) { Task(id = "v$it", title = "Eintrag $it", since = Samples.today) })
+        compose.onNodeWithText("Zählerstand ablesen").assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(30)
+
+        fun comeBackAfter(pause: Duration) {
+            compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            ShadowSystemClock.advanceBy(pause)
+            compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.waitForIdle()
+        }
+        comeBackAfter(Duration.ofMinutes(2))
+        compose.onNodeWithText("Zählerstand ablesen").assertDoesNotExist()
+        comeBackAfter(Duration.ofMinutes(20))
+        compose.onNodeWithText("Zählerstand ablesen").assertIsDisplayed()
     }
 
     @Test

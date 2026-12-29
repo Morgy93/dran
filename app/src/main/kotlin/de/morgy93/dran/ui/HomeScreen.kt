@@ -1,5 +1,6 @@
 package de.morgy93.dran.ui
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -40,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +78,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import de.morgy93.dran.data.Section
 import de.morgy93.dran.data.Task
 import de.morgy93.dran.data.headline
@@ -148,6 +151,7 @@ fun HomeScreen(
     val lines = dragged ?: settled
 
     val list = rememberLazyListState()
+    BackToTop(list)
     val reorder = rememberReorderableLazyListState(list) { from, to ->
         val order = dragged ?: return@rememberReorderableLazyListState
         val a = order.indexOfFirst { it.key == from.key }
@@ -389,6 +393,16 @@ private val Line.section: Section? get() = when (this) {
     is Line.Entry -> section
     is Line.Empty -> section
     is Line.DoneHead, is Line.DoneEntry -> null
+}
+
+/** Wer nach einer Weile wiederkommt, will den Überblick und nicht die Stelle, an der die Liste zuletzt stand. */
+@Composable
+private fun BackToTop(list: LazyListState) {
+    var leftAt by rememberSaveable { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LifecycleStartEffect(list) {
+        if (SystemClock.elapsedRealtime() - leftAt > 5 * 60_000) list.requestScrollToItem(0)
+        onStopOrDispose { leftAt = SystemClock.elapsedRealtime() }
+    }
 }
 
 private fun List<Line>.firstSection(list: LazyListState): Section? = getOrNull(list.firstVisibleItemIndex)?.section

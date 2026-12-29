@@ -263,6 +263,11 @@ def version():
     return int(re.search(r"versionCode=(\d+)", sh(f"dumpsys package {APP}")).group(1))
 
 
+def alarm_set():
+    """Steht in Android eine Erinnerung an? Frühere führt es noch im Verlauf, die zählen nicht."""
+    return re.search(rf"Alarm\{{[^}}]* {APP}\}}\s+tag=\S*{APP}\.REMIND", sh("dumpsys alarm", check=False))
+
+
 def keyboard_shown():
     return "mInputShown=true" in sh("dumpsys input_method")
 
@@ -494,6 +499,8 @@ def bedienen():
         own = scroll(APP)
         shoot("viel")
         compile_app()
+        # Neu starten, sonst öffnet Android die Liste dort, wo das Rollen aufgehört hat.
+        stop()
         launch()
         wait(text="Dran")
         later = scroll(APP)
@@ -659,14 +666,14 @@ def system():
     @check("Wecker nach Neustart")
     def _():
         add("Übermorgen anrufen am 1.2. um 8 Uhr")
-        until("Wecker", lambda: APP + ".REMIND" in sh("dumpsys alarm"))
+        until("Wecker", alarm_set)
         logs.append(adb("logcat", "-d"))
         adb("reboot")
         time.sleep(8)
         adb("wait-for-device", timeout=120)
         until("gestartet", lambda: sh("getprop sys.boot_completed", check=False).strip() == "1", timeout=150)
         root()
-        until("Wecker nach Neustart", lambda: APP + ".REMIND" in sh("dumpsys alarm", check=False), timeout=60)
+        until("Wecker nach Neustart", alarm_set, timeout=60)
         home()
         time.sleep(3)
         shoot("nach-neustart")
@@ -724,6 +731,25 @@ def datei():
             time.sleep(1)
             assert not sync_planned(), "Ohne Änderung steht schon wieder ein Abgleich an"
 
+    @check("Im Funkloch eingetragen, danach von selbst nachgeholt")
+    def _():
+        path = sh("find /sdcard/ -name 'Dran*.txt' 2>/dev/null", check=False).strip().split("\n")[0]
+        sh("cmd connectivity airplane-mode enable")
+        try:
+            time.sleep(4)
+            add("Aus dem Funkloch")
+            until("Abgleich steht an", sync_planned)
+            time.sleep(4)
+            assert "Aus dem Funkloch" not in sh(f"cat '{path}'"), "Ohne Netz sollte der Abgleich warten"
+            # Android räumt die App inzwischen weg, der Auftrag bleibt trotzdem stehen.
+            home()
+            time.sleep(2)
+            sh(f"am kill {APP}")
+            until("App weggeräumt", lambda: not sh(f"pidof {APP}", check=False).strip())
+        finally:
+            sh("cmd connectivity airplane-mode disable")
+        until("nachgeholt", lambda: "[ ] Aus dem Funkloch" in sh(f"cat '{path}'"), timeout=40)
+
     @check("Neues Handy: Liste aus der vorhandenen Datei holen")
     def _():
         open_titles = lambda: {t["title"] for t in tasks() if not t.get("doneAt")}
@@ -742,6 +768,38 @@ def datei():
         wait(text="Vom Rechner")
         time.sleep(2)
         shoot("umgezogen")
+
+    def backup(name, kind, comes_back):
+        """Androids eigene Sicherung. Der Emulator legt sie bei sich selbst ab statt bei Google."""
+        @check(name)
+        def _():
+            transport = "com.android.localtransport/.LocalTransport"
+            sh("bmgr enable true")
+            sh(f"bmgr transport {transport}")
+            sh(f"settings put secure backup_local_transport_parameters '{kind}'")
+            sh(f"bmgr wipe {transport} {APP}")
+            fresh()
+            seed()
+            launch()
+            add("Umzugskartons holen morgen um 9 Uhr")
+            home()
+            before = until("eingetragen", lambda: task("Umzugskartons holen") and tasks())
+            time.sleep(2)
+            print("  ", next(line for line in sh(f"bmgr backupnow {APP}").splitlines() if f"{APP} with result" in line))
+            # Beim Installieren holt Android die Sicherung von selbst.
+            fresh()
+            if not comes_back:
+                time.sleep(5)
+                assert not tasks(), "Die Liste sollte nirgends sonst liegen"
+                return
+            until("Liste wieder da", lambda: tasks() == before, timeout=30)
+            launch()
+            wait(text="Rücksendung zur Post bringen")
+            until("Erinnerung wieder gestellt", alarm_set)
+
+    backup("Neues Handy: Android zieht die Liste mit um", "is_device_transfer=true", True)
+    backup("Sicherung in der Cloud, Ende-zu-Ende-verschlüsselt", "is_encrypted=true", True)
+    backup("Ohne Verschlüsselung bleibt alles auf dem Handy", "is_encrypted=false", False)
 
 
 # Updates, geladen vom Rechner statt von GitHub
