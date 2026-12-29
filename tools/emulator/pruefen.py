@@ -871,11 +871,12 @@ def update():
 
     @check("Zweites Update, ganz von selbst beim Verlassen")
     def _():
+        # Vor dem Angebot, denn schon nach dem Schließen dieses Fensters dürfte sich die App aktualisieren.
+        add("Bleibt erhalten")
         offer(3)
         forget_check()
         before = version()
         sh(f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
-        add("Bleibt erhalten")
         launch()
         tap(text="Was steht an?")
         until("Tastatur offen", keyboard_shown)
