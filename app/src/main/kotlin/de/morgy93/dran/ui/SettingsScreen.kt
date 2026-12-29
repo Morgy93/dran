@@ -261,7 +261,7 @@ fun SettingsContent(view: SettingsView, actions: SettingsActions, onBack: () -> 
                 Step.Searching -> "Sucht …"
                 Step.Current -> "Du hast die neueste Version."
                 is Step.Loading -> "Version ${step.release.versionName} lädt, ${(step.progress * 100).toInt()} %"
-                is Step.Ready -> "Version ${step.release.versionName} ist geladen und wird eingespielt, sobald du die App verlässt."
+                is Step.Ready -> "Version ${step.release.versionName} ist geladen und wird eingespielt, sobald du die App ein paar Minuten nicht benutzt."
                 is Step.Installing -> "Version ${step.release.versionName} wird eingespielt. Dran schließt sich dafür kurz."
                 is Step.Failed -> step.message
             }

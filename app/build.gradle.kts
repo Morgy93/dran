@@ -21,6 +21,8 @@ android {
         versionCode = version.split(".").fold(0) { code, part -> code * 100 + part.toInt() }
         versionName = version
         buildConfigField("String", "UPDATE_URL", "\"https://github.com/Morgy93/dran/releases/latest/download\"")
+        // So lange muss die App zu sein, bevor ein Update sie austauscht.
+        buildConfigField("long", "UPDATE_PAUSE", "5 * 60_000L")
     }
 
     buildTypes {
@@ -37,6 +39,7 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "UPDATE_URL", "\"http://10.0.2.2:8000\"")
+            buildConfigField("long", "UPDATE_PAUSE", "20_000L")
         }
     }
 

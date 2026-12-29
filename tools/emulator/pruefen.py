@@ -837,6 +837,23 @@ def update():
         stop()
         sh(f"rm -f {FILES}/update.json {FILES}/update.json.alt")
 
+    def scroll_to(**what):
+        for _ in range(4):
+            if node := find(**what):
+                return node
+            sh("input swipe 500 1900 500 900 300")
+            time.sleep(1)
+        return wait(**what)
+
+    def daily():
+        """Der tägliche Auftrag, während die App ganz zu ist."""
+        home()
+        time.sleep(2)
+        # Beenden ohne „force-stop“, der würde auch den Auftrag löschen. Klappt erst, wenn die App ganz im Hintergrund ist.
+        until("App beendet", lambda: not sh(f"am kill {APP}; sleep 0.5; pidof {APP}", check=False).strip(), timeout=30)
+        sh(f"rm -f {FILES}/update.json {FILES}/update.json.alt")
+        sh(f"cmd jobscheduler run -f {APP} 3")
+
     install = dict(part=r"(?i)^(aktualisieren|update|installieren|install)$", system=True)
     settings = dict(part=r"(?i)^(einstellungen|settings)$", system=True)
 
@@ -869,9 +886,8 @@ def update():
         shoot("update-fertig")
         sh("cmd statusbar collapse")
 
-    @check("Zweites Update, ganz von selbst beim Verlassen")
+    @check("Zweites Update, ganz von selbst nach dem Verlassen")
     def _():
-        # Vor dem Angebot, denn schon nach dem Schließen dieses Fensters dürfte sich die App aktualisieren.
         add("Bleibt erhalten")
         offer(3)
         forget_check()
@@ -886,16 +902,21 @@ def update():
         back()
         wait(text="Halber Satz …")
         tap(desc="Einstellungen")
-        for _ in range(4):
-            if find(part="ist geladen und wird eingespielt"):
-                break
-            sh("input swipe 500 1900 500 900 300")
-            time.sleep(1)
+        scroll_to(part="ist geladen und wird eingespielt")
         shoot("update-bereit")
         assert version() == before, "Solange die App offen ist, soll nichts passieren"
         home()
-        until("Version 3 läuft", lambda: version() == 3, timeout=45)
+        time.sleep(3)
+        launch()
+        time.sleep(6)
+        wait(text="Halber Satz …", timeout=2)
+        assert version() == before, "Wer gleich zurückkommt, soll vom Update nichts merken"
+        home()
+        left = time.time()
+        until("Version 3 läuft", lambda: version() == 3, timeout=240)
         silent["at"] = time.time()
+        print(f"   Eingespielt {silent['at'] - left:.0f} s nach dem Verlassen")
+        assert silent["at"] - left > 18, "Erst nach der Pause"
         shoot("update-still")
         launch()
         wait(text="Bleibt erhalten")
@@ -913,15 +934,10 @@ def update():
         launch()
         wait(text="Dran")
         time.sleep(3)
-        home()
-        time.sleep(2)
-        # Beenden ohne „force-stop“, der würde auch den Auftrag löschen. Klappt erst, wenn die App ganz im Hintergrund ist.
-        until("App beendet", lambda: not sh(f"am kill {APP}; sleep 0.5; pidof {APP}", check=False).strip(), timeout=30)
-        sh(f"rm -f {FILES}/update.json {FILES}/update.json.alt")
         offer(2)
         # Android spielt still höchstens alle 30 Sekunden etwas ein, sonst will es eine Bestätigung.
         time.sleep(max(0, silent["at"] + 32 - time.time()))
-        sh(f"cmd jobscheduler run -f {APP} 3")
+        daily()
         until("Version 2 läuft", lambda: version() == 2, timeout=45)
 
     @check("Beschädigtes Update wird abgelehnt")
@@ -931,11 +947,13 @@ def update():
         broken[len(broken) // 2] ^= 1
         (folder / "Dran.apk").write_bytes(broken)
         before = version()
-        forget_check()
         launch()
-        time.sleep(6)
-        home()
-        time.sleep(6)
+        tap(desc="Einstellungen")
+        tap(scroll_to(text="Nach Updates suchen"))
+        wait(text="Die geladene Datei ist beschädigt.", timeout=30)
+        shoot("update-beschaedigt")
+        daily()
+        time.sleep(10)
         assert version() == before
 
 

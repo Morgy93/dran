@@ -16,8 +16,10 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageInstaller.SessionParams
 import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import de.morgy93.dran.BuildConfig
 import de.morgy93.dran.MainActivity
@@ -78,7 +80,7 @@ class Updater(
         data object Searching : Step
         data object Current : Step
         data class Loading(val release: Release, val progress: Float) : Step
-        /** Geladen und geprüft, wird eingespielt, sobald von der App nichts mehr zu sehen ist. */
+        /** Geladen und geprüft, wird eingespielt, sobald eine Weile niemand in der App war. */
         data class Ready(val release: Release) : Step
         data class Installing(val release: Release) : Step
         data class Failed(val message: String) : Step
@@ -90,6 +92,16 @@ class Updater(
     private val busy = Mutex()
     private var later: Job? = null
 
+    /** Wann zuletzt etwas von der App zu sehen war. Leer, wenn sie seit ihrem Start nur im Hintergrund lief. */
+    @Volatile
+    private var leftAt: Long? = null
+
+    init {
+        process.addObserver(LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) leftAt = SystemClock.elapsedRealtime()
+        })
+    }
+
     /** Ob die Rückfrage von Android gleich gezeigt werden darf, weil jemand darauf wartet. */
     private var attended = false
 
@@ -100,7 +112,12 @@ class Updater(
     suspend fun checkQuietly() {
         val last = state.ready().lastCheck
         val fresh = last != null && last.isAfter(LocalDateTime.now().minusHours(6))
-        if (settings.ready().autoUpdate && !fresh) run(attended = false)
+        if (!fresh) runQuietly()
+    }
+
+    /** Von selbst, ohne Rücksicht auf die letzte Suche. */
+    suspend fun runQuietly() {
+        if (settings.ready().autoUpdate) run(attended = false)
     }
 
     /** Auf Knopfdruck: suchen, laden und sofort einspielen. */
@@ -122,13 +139,13 @@ class Updater(
                     state.update { it.copy(waiting = release) }
                 } else {
                     val session = prepare(load(release))
-                    if (attended || isHidden) {
+                    if (attended || isAway) {
                         commit(session, release)
                     } else {
                         current.value = Step.Ready(release)
                         later = scope.launch {
                             process.currentStateFlow.first { isHidden }
-                            commit(session, release)
+                            UpdateJob.afterPause(context)
                         }
                     }
                 }
@@ -150,6 +167,9 @@ class Updater(
 
     private val process get() = ProcessLifecycleOwner.get().lifecycle
     private val isHidden get() = !process.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    /** Android beendet die App fürs Einspielen. Wer sie nur kurz verlassen hat, soll davon nichts merken. */
+    private val isAway get() = isHidden && leftAt.let { it == null || SystemClock.elapsedRealtime() - it >= BuildConfig.UPDATE_PAUSE }
 
     private class Damaged : IOException()
 
@@ -299,13 +319,13 @@ class InstallReceiver : BroadcastReceiver() {
     }
 }
 
-/** Schaut einmal am Tag nach, auch wenn die App länger nicht offen war. */
+/** Schaut einmal am Tag nach, auch wenn die App länger nicht offen war, und holt Aufgeschobenes nach. */
 class UpdateJob : JobService() {
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
         work = dran.scope.launch {
-            guarded { dran.updater.checkQuietly() }
+            guarded { if (params.jobId == AFTER_PAUSE) dran.updater.runQuietly() else dran.updater.checkQuietly() }
             jobFinished(params, false)
         }
         return true
@@ -318,6 +338,17 @@ class UpdateJob : JobService() {
 
     companion object {
         private const val DAILY = 3
+        private const val AFTER_PAUSE = 4
+
+        /** Ein neuer Aufruf ersetzt den vorigen, die Zeit läuft dann von vorn. */
+        fun afterPause(context: Context) {
+            context.getSystemService(JobScheduler::class.java).schedule(
+                JobInfo.Builder(AFTER_PAUSE, ComponentName(context, UpdateJob::class.java))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setMinimumLatency(BuildConfig.UPDATE_PAUSE)
+                    .build(),
+            )
+        }
 
         fun daily(context: Context) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
